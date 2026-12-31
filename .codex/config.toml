@@ -1,0 +1,6 @@
+[features]
+multi_agent = true
+
+[agents.architect]
+description = "Designs Medication Diary architecture, domain contracts, storage strategy, offline behavior, and privacy; returns a structured handoff without implementing features."
+config_file = "./agents/architect.toml"
