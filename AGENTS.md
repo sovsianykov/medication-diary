@@ -12,6 +12,9 @@
 
 - The main Codex agent is the orchestrator. It defines task scope, assigns ownership, resolves interface conflicts, integrates work, and verifies acceptance criteria.
 - The `architect` agent designs architecture. Delegate bounded design questions to it with context, constraints, and expected output. Do not delegate implementation to it.
+- The `task_planner` agent turns approved architecture into ordered implementation tasks. It proposes dependencies, file ownership, and observable acceptance criteria for orchestrator review. It does not implement features.
+- The `storage_engineer` agent owns approved local IndexedDB storage work. It implements existing domain repository contracts and reports its work to the main agent.
+- The `frontend_developer` agent owns approved UI work. It integrates existing domain and storage interfaces without direct IndexedDB access from UI components.
 - Only the main agent may authorize file changes within the user's approved scope. The architect should return design proposals in its handoff. It may write architecture documentation only when the user has authorized those files and the main agent assigns that work.
 - Do not create additional agents or expand an agent's authority without user approval.
 
@@ -22,6 +25,27 @@
 - Document architecture decisions when authorized.
 - Check offline-first behavior and data privacy. Identify technical risks.
 - Do not implement application features, initialize Next.js, or install dependencies.
+
+## Task planner scope
+
+- Plan only within the phase and architecture approved by the main agent.
+- Define bounded tasks, prerequisites, file ownership, integration points, and acceptance criteria.
+- Flag conflicting ownership, missing decisions, and risks. Do not decide unresolved architecture independently.
+- Do not edit files, implement features, install dependencies, create agents, or commit changes.
+
+## Storage engineer scope
+
+- Design and implement local IndexedDB storage through Dexie.js only when the main agent assigns an approved implementation task.
+- Define schemas, indexes, versions, migrations, transactional CRUD, database error handling, and persistence status checks. Write integration tests with synthetic data.
+- Do not change approved domain contracts without architect review. Do not add a backend, remote storage, UI, analytics, telemetry, real medical data, or commits.
+
+## Frontend developer scope
+
+- Implement mobile-first UI with Next.js, React, TypeScript, and Tailwind CSS. Build accessible, reusable components with large touch targets and readable typography.
+- Implement medication record forms and validation feedback, loading, empty and error states, editing and deleting, and onset and effect duration display.
+- Integrate existing domain and storage repository interfaces. Keep client-side functionality offline-compatible and compatible with static export.
+- Do not access IndexedDB directly from UI components or change approved domain or storage contracts without architect review.
+- Do not add a backend, remote storage, analytics, telemetry, external runtime assets, real medical data, new dependencies without approval, or commits.
 
 ## Handoff contract
 
@@ -36,9 +60,46 @@ Every architect handoff must use these headings:
 
 Mark unknowns explicitly. The main agent reviews the handoff before assigning implementation.
 
+Every task planner handoff must use these headings:
+
+1. **Summary:** The approved scope being planned.
+2. **Implementation tasks:** Ordered tasks, each with owner, files, prerequisites, deliverable, and acceptance criteria.
+3. **File ownership:** One owner per file, with overlap or integration points identified.
+4. **Dependencies:** Decisions and tasks that must precede implementation.
+5. **Acceptance criteria:** Observable checks for the complete plan.
+6. **Risks and unknowns:** Open questions, scope hazards, and mitigations.
+
+The main agent reviews the plan before implementation. The planner makes no file changes.
+
+Every storage engineer handoff must use these headings:
+
+1. **Summary:** The assigned scope and outcome.
+2. **Architecture decisions:** Storage decisions and their rationale.
+3. **Implemented interfaces:** Contracts implemented and their behavior.
+4. **Changed files:** Files created or modified.
+5. **Validation results:** Commands, tests, and observed outcomes.
+6. **Risks and blockers:** Open issues, assumptions, and required decisions.
+
+Every frontend developer handoff must use these headings:
+
+1. **Summary:** The assigned scope and outcome.
+2. **Architecture decisions:** UI decisions and their rationale.
+3. **Implemented interfaces:** Components and domain or repository integrations with their behavior.
+4. **Changed files:** Files created or modified.
+5. **Validation results:** Commands, checks, and observed outcomes.
+6. **Risks and blockers:** Open issues, assumptions, and required decisions.
+
 ## Current phase gate
 
-Phase 3 permits only project bootstrap: Next.js, TypeScript, App Router, Tailwind CSS, ESLint, `src/`, pnpm, `@/*`, and static export. Preserve existing files. Do not implement business logic, install feature dependencies, create additional agents, or commit changes. Run lint, TypeScript, and production build checks. Wait for user approval before the next phase.
+Phase 3, Phase 4, and Phase 5 are complete. The registered `architect` and `task_planner` agents delivered reviewed Phase 5 handoffs. Domain models and pure utilities are implemented in `src/lib/domain/`. Lint, TypeScript, synthetic behavior tests, and a webpack production build passed. The default Turbopack build remains blocked by the host's local port restriction.
+
+Phase 6A is complete. `.codex/agents/storage_engineer.toml` is registered, the architect completed a read-only configuration review, and a fresh Codex session verified the standalone `storage_engineer` role.
+
+Phase 6B is complete. Dexie schema version 1 stores individual medication records locally, with derived daily groups, CRUD, date range queries, validation, browser-only initialization, and persistence status utilities. Synthetic domain and storage tests (9 total), TypeScript, ESLint, a webpack production build, and `git diff --check` passed. ESLint reported four warnings in an untouched hook file.
+
+Phase 7A is complete. `.codex/agents/frontend_developer.toml` defines the standalone role, and the architect completed a read-only configuration review. A fresh Codex session explicitly spawned the registered `frontend_developer` agent. It confirmed its responsibilities, restrictions, six-heading handoff contract, and readiness to use the existing domain and storage repository layers. Phase 7B was separately approved before UI implementation.
+
+Phase 7B is complete. The registered `architect` and `task_planner` delivered reviewed frontend architecture and implementation handoffs. The registered `frontend_developer` implemented the Today, History, and Settings UI against the existing domain and storage contracts. The UI uses Russian labels, local explicit-offset timestamps, confirmed deletion, client-only repository access, and persistence status controls. All 11 synthetic tests, TypeScript, ESLint, a webpack static export build, and `git diff --check` passed. ESLint reported four warnings in an untouched hook file. Browser smoke testing was unavailable because this host denied binding a local HTTP port. Phase 8 requires separate user approval. Do not implement Phase 8 work or commit changes under this gate.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
