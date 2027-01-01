@@ -180,7 +180,11 @@ export function createMedicationRepository(
       return { medications, wellbeing };
     },
     async createBackup(now = new Date()) {
-      return serializeBackup(await repository.list(), now, demo);
+      const { medications, wellbeing } = await database.transaction("r", database.medications, database.wellbeing, async () => ({
+        medications: (await database.medications.toArray()).sort(compareRecords).map(toRecord),
+        wellbeing: (await database.wellbeing.toArray()).map(toWellbeing),
+      }));
+      return serializeBackup(medications, wellbeing, now, demo);
     },
     prepareRestore(json) {
       return prepareBackupRestore(json, demo);
@@ -193,18 +197,33 @@ export function createMedicationRepository(
         formatVersion: prepared.formatVersion,
         exportedAt: prepared.exportedAt,
         records: prepared.records,
+        ...(prepared.formatVersion === 2 ? { wellbeing: prepared.wellbeing } : {}),
       });
-      if (prepared.recordCount !== backup.recordCount) {
+      if (prepared.recordCount !== backup.recordCount ||
+        (prepared.formatVersion === 2 && (backup.formatVersion !== 2 || prepared.wellbeingCount !== backup.wellbeingCount))) {
         throw new BackupValidationError("invalid_backup");
       }
       const stored: StoredMedicationRecord[] = backup.records.map((record) => ({
         ...record,
         takenAtEpochMs: parseIsoTimestamp(record.takenAt)!,
       }));
-      await database.transaction("rw", database.medications, async () => {
-        await database.medications.clear();
-        await database.medications.bulkAdd(stored);
-      });
+      if (backup.formatVersion === 1) {
+        await database.transaction("rw", database.medications, async () => {
+          await database.medications.clear();
+          await database.medications.bulkAdd(stored);
+        });
+      } else {
+        const wellbeing: StoredWellbeingRecord[] = backup.wellbeing.map((record) => ({
+          ...record,
+          ...(record.recordedAt === null ? {} : { recordedAtEpochMs: parseIsoTimestamp(record.recordedAt)! }),
+        }));
+        await database.transaction("rw", database.medications, database.wellbeing, async () => {
+          await database.medications.clear();
+          await database.wellbeing.clear();
+          await database.medications.bulkAdd(stored);
+          await database.wellbeing.bulkAdd(wellbeing);
+        });
+      }
       return stored.length;
     },
     close() {
