@@ -3,18 +3,18 @@ import test from "node:test";
 import { dictionaries } from "./copy";
 import { DATA_MODE_KEY, parseDataMode, parseLanguage, parseTheme } from "./preferences";
 
-test("theme preferences validate and default to light", () => {
-  assert.equal(parseTheme(null), "light");
+test("theme preferences preserve saved values and default to dark purple", () => {
+  assert.equal(parseTheme(null), "dark-purple");
   assert.equal(parseTheme("light"), "light");
   assert.equal(parseTheme("dark-purple"), "dark-purple");
-  assert.equal(parseTheme("dark"), "light");
+  assert.equal(parseTheme("dark"), "dark-purple");
 });
-test("language preferences validate and default to Russian", () => {
-  assert.equal(parseLanguage(null), "ru");
+test("language preferences preserve saved values and default to English", () => {
+  assert.equal(parseLanguage(null), "en");
   assert.equal(parseLanguage("ru"), "ru");
   assert.equal(parseLanguage("en"), "en");
   assert.equal(parseLanguage("uk"), "uk");
-  assert.equal(parseLanguage("de"), "ru");
+  assert.equal(parseLanguage("de"), "en");
 });
 test("translation dictionaries contain all keys with nonempty strings", () => {
   const keys = Object.keys(dictionaries.ru).sort();

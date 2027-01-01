@@ -2,16 +2,16 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { dictionaries, type Dictionary } from "./copy";
-import { LANGUAGE_KEY, THEME_KEY, parseLanguage, parseTheme, type Language, type Theme } from "./preferences";
+import { DEFAULT_LANGUAGE, DEFAULT_THEME, LANGUAGE_KEY, THEME_KEY, parseLanguage, parseTheme, type Language, type Theme } from "./preferences";
 
 type Preferences = { theme: Theme; language: Language; copy: Dictionary; setTheme: (theme: Theme) => void; setLanguage: (language: Language) => void };
 const PreferencesContext = createContext<Preferences | null>(null);
 
 export function PreferencesProvider({ children }: { children: ReactNode }) {
-  const [theme, updateTheme] = useState<Theme>("light");
-  const [language, updateLanguage] = useState<Language>("ru");
+  const [theme, updateTheme] = useState<Theme>(DEFAULT_THEME);
+  const [language, updateLanguage] = useState<Language>(DEFAULT_LANGUAGE);
   useEffect(() => {
-    let nextTheme: Theme = "light", nextLanguage: Language = "ru";
+    let nextTheme: Theme = DEFAULT_THEME, nextLanguage: Language = DEFAULT_LANGUAGE;
     try { nextTheme = parseTheme(localStorage.getItem(THEME_KEY)); nextLanguage = parseLanguage(localStorage.getItem(LANGUAGE_KEY)); } catch { /* Storage is optional. */ }
     document.documentElement.dataset.theme = nextTheme;
     document.documentElement.lang = nextLanguage;
