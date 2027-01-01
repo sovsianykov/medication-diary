@@ -1,6 +1,7 @@
 import {
   groupByLocalDate, parseIsoTimestamp, validateMedicationRecord, validateWellbeingInput,
 } from "../domain";
+import { wellbeingDate } from "../domain/wellbeing";
 import type {
   DailyRecord, LocalDate, MedicationRecord, MedicationRepository, ValidationIssue, WellbeingRecord, WellbeingRepository,
 } from "../domain";
@@ -46,16 +47,6 @@ function toWellbeing(stored: StoredWellbeingRecord): WellbeingRecord {
   return { id, recordedAt, legacyDate, score, note, createdAt, updatedAt };
 }
 
-function wellbeingDate(record: StoredWellbeingRecord, timeZone: string): string {
-  if (record.legacyDate !== null) return record.legacyDate;
-  const instant = record.recordedAt === null ? null : parseIsoTimestamp(record.recordedAt);
-  if (instant === null) throw new RangeError("Invalid wellbeing timestamp");
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone, calendar: "gregory", numberingSystem: "latn",
-    year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(instant));
-  const part = (name: string) => parts.find((item) => item.type === name)?.value;
-  return `${part("year")?.padStart(4, "0")}-${part("month")}-${part("day")}`;
-}
-
 function compareRecords(left: StoredMedicationRecord, right: StoredMedicationRecord): number {
   return left.takenAtEpochMs - right.takenAtEpochMs || left.id.localeCompare(right.id);
 }
@@ -88,12 +79,13 @@ function validateRange(start: LocalDate, end: LocalDate, timeZone: string): [num
 
 /** Construct only in browser execution; importing this module does not open IndexedDB. */
 export function createMedicationRepository(
-  options: { databaseName?: string } = {},
+  options: { databaseName?: string; mode?: "personal" | "demo" } = {},
 ): LocalMedicationRepository {
   if (typeof window === "undefined" || typeof indexedDB === "undefined") {
     throw new Error("IndexedDB is unavailable outside the browser");
   }
-  const database = createDatabase(options.databaseName ?? "medication-diary");
+  const demo = options.mode === "demo";
+  const database = createDatabase(options.databaseName ?? (demo ? "medication-diary-demo" : "medication-diary"), demo);
 
   const repository: LocalMedicationRepository = {
     async getWellbeing(id) {
@@ -188,12 +180,15 @@ export function createMedicationRepository(
       return { medications, wellbeing };
     },
     async createBackup(now = new Date()) {
-      return serializeBackup(await repository.list(), now);
+      return serializeBackup(await repository.list(), now, demo);
     },
     prepareRestore(json) {
-      return prepareBackupRestore(json);
+      return prepareBackupRestore(json, demo);
     },
     async replaceFromBackup(prepared) {
+      if (prepared.syntheticData !== undefined && (!demo || prepared.syntheticData !== true)) {
+        throw new BackupValidationError("invalid_backup");
+      }
       const backup = validateBackup({
         formatVersion: prepared.formatVersion,
         exportedAt: prepared.exportedAt,

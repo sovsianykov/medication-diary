@@ -22,6 +22,7 @@ export interface PreparedBackup {
   exportedAt: string;
   records: MedicationRecord[];
   recordCount: number;
+  syntheticData?: true;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -72,22 +73,28 @@ export function validateBackup(value: unknown): PreparedBackup {
   return { formatVersion: 1, exportedAt: value.exportedAt, records, recordCount: records.length };
 }
 
-export function prepareBackupRestore(json: string): PreparedBackup {
+export function prepareBackupRestore(json: string, allowSynthetic = false): PreparedBackup {
   if (typeof json !== "string") throw new BackupValidationError("invalid_backup");
   let value: unknown;
   try { value = JSON.parse(json); }
   catch { throw new BackupValidationError("invalid_backup"); }
+  if (isObject(value) && Object.hasOwn(value, "syntheticData")) {
+    if (!allowSynthetic || value.syntheticData !== true || !hasExactFields(value, [...ENVELOPE_FIELDS, "syntheticData"])) {
+      throw new BackupValidationError("invalid_backup");
+    }
+    return { ...validateBackup({ formatVersion: value.formatVersion, exportedAt: value.exportedAt, records: value.records }), syntheticData: true };
+  }
   return validateBackup(value);
 }
 
-export function serializeBackup(records: MedicationRecord[], now: Date): { json: string; filename: string } {
+export function serializeBackup(records: MedicationRecord[], now: Date, synthetic = false): { json: string; filename: string } {
   let exportedAt: string;
   try { exportedAt = now.toISOString(); }
   catch { throw new BackupValidationError("invalid_backup"); }
   const backup = validateBackup({ formatVersion: 1, exportedAt, records });
   const stamp = exportedAt.replace(/[-:.]/g, "");
   return {
-    json: JSON.stringify({ formatVersion: 1, exportedAt, records: backup.records }),
-    filename: `medication-diary-backup-${stamp}.json`,
+    json: JSON.stringify({ formatVersion: 1, exportedAt, records: backup.records, ...(synthetic ? { syntheticData: true } : {}) }),
+    filename: `medication-diary-${synthetic ? "synthetic-demo-" : ""}backup-${stamp}.json`,
   };
 }

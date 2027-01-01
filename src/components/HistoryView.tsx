@@ -1,13 +1,15 @@
 import { useRef, useState } from "react";
 import type { DailyRecord, LocalDate, MedicationRecord, WellbeingRecord } from "../lib/domain";
+import { wellbeingDate } from "../lib/domain/wellbeing";
 import { usePreferences } from "../lib/ui/PreferencesContext";
 import { formatLocalDate, formatTimestamp, shiftLocalDate } from "../lib/ui/time";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { MedicationCard } from "./MedicationCard";
 import { WellbeingSection } from "./WellbeingSection";
 
-export function HistoryView({ assessments, groups, date, timeZone, onDateChange, onEdit, onDelete, onUpdateWellbeing, onDeleteWellbeing }: {
+export function HistoryView({ onStatistics, assessments, groups, date, timeZone, onDateChange, onEdit, onDelete, onUpdateWellbeing, onDeleteWellbeing }: {
   assessments: WellbeingRecord[]; groups: DailyRecord[]; date: LocalDate; timeZone: string;
+  onStatistics: () => void;
   onDateChange: (date: LocalDate) => void;
   onEdit: (record: MedicationRecord) => void; onDelete: (record: MedicationRecord) => void;
   onUpdateWellbeing: (id: string, input: { score: number; note: string | null }) => Promise<void>;
@@ -26,19 +28,24 @@ export function HistoryView({ assessments, groups, date, timeZone, onDateChange,
     catch { setDeleteError(true); }
     finally { lock.current = false; setPending(false); }
   }
-  const formatter = new Intl.DateTimeFormat("en-US", { timeZone, calendar: "gregory", numberingSystem: "latn", year: "numeric", month: "2-digit", day: "2-digit" });
   const byDate = new Map<string, WellbeingRecord[]>();
   for (const record of assessments) {
-    let day = record.legacyDate;
-    if (!day && record.recordedAt) {
-      const parts = formatter.formatToParts(new Date(record.recordedAt));
-      const part = (name: string) => parts.find((value) => value.type === name)?.value ?? "";
-      day = `${part("year").padStart(4, "0")}-${part("month")}-${part("day")}`;
-    }
-    if (day) byDate.set(day, [...(byDate.get(day) ?? []), record]);
+    const day = wellbeingDate(record, timeZone);
+    const entries = byDate.get(day) ?? [];
+    entries.push(record);
+    byDate.set(day, entries);
   }
   return <section aria-labelledby="history-heading">
-    <h1 id="history-heading">{copy.history}</h1>
+    <div className="section-heading">
+      <h1 id="history-heading">{copy.history}</h1>
+      <button type="button" className="stats-link" onClick={onStatistics}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 3v18h18M7 16v-3m6 3V5m6 11V9" />
+        </svg>
+        {copy.statistics}
+      </button>
+    </div>
     <div className="date-nav panel">
       <button type="button" className="secondary" aria-label={copy.previous} onClick={() => onDateChange(shiftLocalDate(date, -1))}>‹</button>
       <label htmlFor="history-date">{copy.date}<input id="history-date" type="date" value={date} onChange={(event) => { if (event.target.value) onDateChange(event.target.value); }} /></label>

@@ -15,6 +15,8 @@
 - The `task_planner` agent turns approved architecture into ordered implementation tasks. It proposes dependencies, file ownership, and observable acceptance criteria for orchestrator review. It does not implement features.
 - The `storage_engineer` agent owns approved local IndexedDB storage work. It implements existing domain repository contracts and reports its work to the main agent.
 - The `frontend_developer` agent owns approved UI work. It integrates existing domain and storage interfaces without direct IndexedDB access from UI components.
+- The `report_engineer` agent owns approved client-side report work. The main agent assigns its scope and file ownership after reviewing the architecture; registration alone does not authorize PDF implementation.
+- The `pwa_engineer` agent owns approved PWA work within scope and file ownership assigned by the main agent after architecture review and planning. Registration alone does not authorize PWA implementation.
 - Only the main agent may authorize file changes within the user's approved scope. The architect should return design proposals in its handoff. It may write architecture documentation only when the user has authorized those files and the main agent assigns that work.
 - Do not create additional agents or expand an agent's authority without user approval.
 
@@ -46,6 +48,25 @@
 - Integrate existing domain and storage repository interfaces. Keep client-side functionality offline-compatible and compatible with static export.
 - Do not access IndexedDB directly from UI components or change approved domain or storage contracts without architect review.
 - Do not add a backend, remote storage, analytics, telemetry, external runtime assets, real medical data, new dependencies without approval, or commits.
+
+## Report engineer scope
+
+- Design and implement client-side PDF reports, report data models, and presentation contracts only within scope approved and assigned by the orchestrator. Preserve existing domain and repository contracts; route proposed changes through the orchestrator for architect review.
+- Reuse existing statistics aggregation and develop approved reusable aggregation for daily wellbeing statistics and medication-specific dosage charts. Never aggregate milligrams across different medications. Preserve unsupported dose entries and flag their exclusion; do not treat missing or unsupported data as zero.
+- Present chronological medical event tables and handle empty or incomplete medical data. Never invent timestamps or assessment values. Include wellbeing scores, notes, and assessment timestamps, including days without medications; preserve legacy dates and identify unknown assessment times. Include available medication intake and effect timestamps.
+- Support A4 layouts, pagination, headers, footers, page numbers, Russian, English, and Ukrainian localization, embedded local Unicode fonts, and accurate date, time, and dosage formatting. Confirm font licensing and Cyrillic coverage.
+- Ensure offline generation, browser-compatible download, Next.js static export compatibility, and TypeScript strict mode. Evaluate jsPDF and jspdf-autotable for compatibility, font embedding, pagination, licensing, and offline operation; evaluation does not authorize installation or select a library.
+- Keep all medical data on the user's device. Do not add a backend, external APIs, telemetry, remote fonts, or runtime assets. Use synthetic medical data for tests, prompts, fixtures, logs, and reports. Do not provide medical interpretations or recommendations.
+- Write report generation tests using synthetic data. Do not install dependencies without approval, create agents, or commit changes. PDF implementation requires separate user approval; role registration alone does not authorize it.
+
+## PWA engineer scope
+
+- Design and implement approved web app manifests, application and maskable icons, service worker architecture, app shell precaching, cache lifecycle and invalidation, offline navigation and functionality, and application version management.
+- Address Android, iOS and desktop installation and platform-specific instructions, safe service worker updates, offline status detection, persistent storage integration, browser compatibility, HTTPS deployment requirements, and PWA validation and testing. Evaluate a lightweight native service worker, build-time precache manifest generation, static export compatibility, registration lifecycle, installation limitations, and safe update activation before implementation.
+- Preserve Next.js static export and existing functionality, both themes, and Russian, English and Ukrainian. Fully offline operation must work after successful initial caching of all required local assets. Never cache medical records in Cache Storage; keep them in IndexedDB and preserve separate Personal and Demo databases. Never delete IndexedDB during updates or activate updates in a way that interrupts unsaved input.
+- Coordinate architecture decisions with `architect`, planning with `task_planner`, installation and update UI with `frontend_developer`, persistence and database safety with `storage_engineer`, and offline PDF compatibility with `report_engineer` when registered, through the orchestrator. Do not change approved contracts without architect review.
+- Keep medical data on the device; no backend, external APIs, analytics, telemetry, remote fonts, or external runtime assets. Use synthetic data for testing. Do not claim persistent storage guarantees permanent retention.
+- Work only within scope and file ownership assigned by the orchestrator. Do not install dependencies, create agents, or commit changes. PWA implementation requires separate user approval; role registration alone does not authorize it. Before writing Next.js code, read the relevant installed guide in `node_modules/next/dist/docs/` and heed deprecation notices.
 
 ## Handoff contract
 
@@ -89,6 +110,24 @@ Every frontend developer handoff must use these headings:
 5. **Validation results:** Commands, checks, and observed outcomes.
 6. **Risks and blockers:** Open issues, assumptions, and required decisions.
 
+Every report engineer handoff must use these headings:
+
+1. **Summary:** The assigned scope and outcome.
+2. **Architecture decisions:** Report decisions and their rationale.
+3. **Implemented interfaces:** Contracts and behavior implemented.
+4. **Changed files:** Files created or modified.
+5. **Validation results:** Commands, checks, and observed outcomes.
+6. **Risks and blockers:** Open issues, assumptions, and required decisions.
+
+Every PWA engineer handoff must use these headings:
+
+1. **Summary:** The assigned scope and outcome.
+2. **Architecture decisions:** PWA decisions and their rationale.
+3. **Implemented interfaces:** Contracts and behavior implemented.
+4. **Changed files:** Files created or modified.
+5. **Validation results:** Commands, checks, and observed outcomes.
+6. **Risks and blockers:** Open issues, assumptions, and required decisions.
+
 ## Current phase gate
 
 Phase 3, Phase 4, and Phase 5 are complete. The registered `architect` and `task_planner` agents delivered reviewed Phase 5 handoffs. Domain models and pure utilities are implemented in `src/lib/domain/`. Lint, TypeScript, synthetic behavior tests, and a webpack production build passed. The default Turbopack build remains blocked by the host's local port restriction.
@@ -117,7 +156,33 @@ JSON v1 covers medications only. Restoring it leaves assessments untouched. Futu
 
 Future client-side PDF export must include all wellbeing scores, notes, and assessment timestamps, including days without medications. Preserve legacy dates and explicitly identify unknown assessment times. Include medication intake and effect timestamps. Keep generation local.
 
+### Statistics
+
+Implementation is complete. The orchestrator reviewed the registered architect and task planner handoffs, then integrated the storage engineer's and frontend developer's changes. All 40 synthetic tests, TypeScript, ESLint, webpack static export and `git diff --check` passed. Four existing lint warnings remain in an unrelated hook. Synthetic React markup checks passed in all three languages. Live browser verification and user approval remain pending.
+
+Statistics opens from the History header and returns to the selected History date. Keep the four existing bottom navigation items. Use localized, theme-aware SVG charts with keyboard and touch controls, accessible daily tables, and individual record details. Keep Russian, English and Ukrainian translations complete.
+
+The last 7 days include today in the viewing timezone. Also support 14 days, 30 days and inclusive custom ranges. Page long charts and tables in groups of up to 30 calendar days. Summaries always cover the selected period. Keep sparse aggregates in `src/lib/domain/statistics.ts` reusable for future reports. Read locally through `src/lib/storage/statistics.ts` and the existing repository. Calculating statistics must never change stored data.
+
+Group timestamped assessments and medication intakes by the viewing timezone. Each timestamped score contributes once to daily and period averages, minima and maxima. Show gaps on days without timed scores. Show legacy assessments on their fixed date with unknown time and disclose their exclusion from calculations.
+
+Keep exact medication names separate. Include Madopar, Pramipex and legacy names in the selector. Sum supported milligram doses in integer millionths. Accept unsigned decimals with a decimal point when needed, up to 15 whole digits and 6 fractional digits, and an explicit `mg` or `мг` unit. Flag excluded formats and show original entries. Divide the selected medication's total by days with at least one supported dose, including explicit zero. Missing or unsupported-only days have no numeric total.
+
 Playwright automated end-to-end testing is deferred and requires separate user approval. Do not mark automated E2E testing complete. PDF export, service worker work, and commits also require separate approval. No backend or cloud storage is authorized.
+
+### Demo Mode
+
+Permanent Demo Mode uses a separate `medication-diary-demo` IndexedDB database and the existing repository schema. Personal Mode remains the default; the selected mode is persisted locally. Demo initialization, regeneration, and clearing are transactional, and an initialization marker prevents automatic regeneration after clearing. Seeded synthetic fixtures cover the last 30 local calendar days. Demo backups carry a synthetic-data marker and personal restore rejects marked backups; the existing backup format still includes medications only.
+
+The architect and task planner handoffs were reviewed before the storage and frontend implementations. Synthetic tests cover fixture generation, isolation, concurrent initialization, backup rejection, clearing, and statistics. Live browser verification of mode switching and persistence remains pending. Demo Mode is included in production static export, but installed-PWA availability and offline asset caching are unverified: the project has no service worker or manifest. PDF export is not implemented. Service worker and PDF implementation remain separately gated. User approval remains pending.
+
+### Phase B: PWA and offline support
+
+Phase B adds a native service worker, build-generated verified precache, installation guidance, and localized application status. Production builds use `npm run build -- --webpack`; `NEXT_PUBLIC_BASE_PATH` sets an optional build-time deployment path. Deployment and manual testing instructions are in `docs/pwa-deployment.md`.
+
+Workers retain old application caches and wait for controlled clients to close before activating. They do not force activation, claim clients, reload tabs, or alter IndexedDB or preferences. The current cross-tab Personal/Demo mode synchronization can discard unsaved form input; this is a separate existing issue and was not changed by Phase B.
+
+Synthetic checks cover cache generation, worker behavior, data preservation, and status helpers. Real-browser offline, installation, and multi-tab update verification remain pending. PDF export, automated Playwright E2E, deployment, and commits are not part of this phase.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

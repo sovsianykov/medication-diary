@@ -1,11 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { BackupValidationError, getPersistenceStatus, requestPersistentStorage } from "../lib/storage";
+import { BackupValidationError, getPersistenceStatus, requestPersistentStorage, getDemoSummary, generateDemoData, clearDemoData } from "../lib/storage";
 import type { LocalMedicationRepository, PersistenceStatus, PreparedBackup } from "../lib/storage";
+import type { DataMode } from "../lib/ui/preferences";
 import { usePreferences } from "../lib/ui/PreferencesContext";
+import { usePwa } from "../lib/ui/PwaContext";
 
 interface SettingsViewProps {
+  mode: DataMode;
+  onSwitchMode: (mode: DataMode) => void;
+  onDemoGenerated: () => void;
   timeZone: string;
   createBackup: LocalMedicationRepository["createBackup"];
   prepareRestore: LocalMedicationRepository["prepareRestore"];
@@ -13,8 +18,14 @@ interface SettingsViewProps {
   onRestore: () => void;
 }
 
-export function SettingsView({ timeZone, createBackup, prepareRestore, replaceFromBackup, onRestore }: SettingsViewProps) {
+export function SettingsView({ mode, onSwitchMode, onDemoGenerated, timeZone, createBackup, prepareRestore, replaceFromBackup, onRestore }: SettingsViewProps) {
   const { copy, language, theme, setTheme, setLanguage } = usePreferences();
+  const pwa = usePwa();
+  const [demoSummary, setDemoSummary] = useState<Awaited<ReturnType<typeof getDemoSummary>> | null>(null);
+  const [demoPending, setDemoPending] = useState(false);
+  const [demoError, setDemoError] = useState(false);
+  const [demoConfirm, setDemoConfirm] = useState<"clear" | "regenerate" | null>(null);
+  const demoLock = useRef(false);
   const [status, setStatus] = useState<PersistenceStatus | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -28,6 +39,25 @@ export function SettingsView({ timeZone, createBackup, prepareRestore, replaceFr
   const fileInput = useRef<HTMLInputElement>(null);
   const fileRevision = useRef(0);
   const restoreLock = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    getDemoSummary().then((summary) => { if (active) setDemoSummary(summary); })
+      .catch(() => { if (active) setDemoError(true); });
+    return () => { active = false; };
+  }, []);
+
+  async function runDemoOperation(operation: "generate" | "clear") {
+    if (demoLock.current) return;
+    demoLock.current = true; setDemoPending(true); setDemoError(false); setDemoConfirm(null);
+    try {
+      if (operation === "clear") await clearDemoData();
+      else await generateDemoData();
+      setDemoSummary(await getDemoSummary());
+      if (operation === "generate") onDemoGenerated();
+    } catch { setDemoError(true); }
+    finally { demoLock.current = false; setDemoPending(false); }
+  }
 
   useEffect(() => {
     let active = true;
@@ -131,9 +161,45 @@ export function SettingsView({ timeZone, createBackup, prepareRestore, replaceFr
     }
   }
 
-  const message = status === "granted" ? copy.persistenceGranted : status === "not-granted"
-    ? copy.persistenceNotGranted : status === "unsupported" ? copy.persistenceUnsupported : error ? copy.persistenceError : copy.loading;
+  const message = error ? copy.persistenceError : status === "granted" ? copy.persistenceGranted : status === "not-granted"
+    ? copy.persistenceNotGranted : status === "unsupported" ? copy.persistenceUnsupported : copy.loading;
   return <section aria-labelledby="settings-heading"><h1 id="settings-heading">{copy.settings}</h1>
+    <div className="panel settings-panel py-2"><h2>{copy.appStatus}</h2>
+      <dl>
+        <dt>{copy.appVersion}</dt><dd>{pwa.version || copy.statusUnknown}</dd>
+        <dt>{copy.networkStatus}</dt><dd>{pwa.online === null ? copy.statusUnknown : pwa.online ? copy.networkOnline : copy.networkOffline}</dd>
+        <dt>{copy.offlineStatus}</dt><dd>{pwa.ready ? copy.offlineReady : copy.offlineNotReady}</dd>
+        <dt>{copy.installStatus}</dt><dd>{pwa.standalone ? copy.installed : copy.installUnknown}</dd>
+        <dt>{copy.persistence}</dt><dd>{message}</dd>
+        <dt>{copy.dataMode}</dt><dd>{mode === "demo" ? copy.demoMode : copy.personalMode}</dd>
+        <dt>{copy.updateStatus}</dt><dd>{pwa.update ? copy.updateAvailable : copy.updateNone}</dd>
+      </dl>
+      {pwa.canInstall && !pwa.standalone && <button className="my-2" type="button" onClick={() => void pwa.install()}>{copy.installAvailable}</button>}
+      {pwa.ios && !pwa.standalone && <p>{copy.iosInstall}</p>}
+      {pwa.installResult && <p role="status">{pwa.installResult === "accepted" ? copy.installAccepted : pwa.installResult === "dismissed" ? copy.installDismissed : copy.installError}</p>}
+    </div>
+    <div className="panel settings-panel"><h2>{copy.demoMode}</h2>
+      <p>{copy.demoDescription}</p>
+      <button type="button" className="secondary" disabled={demoPending || backupPending || restorePending} onClick={() => onSwitchMode(mode === "demo" ? "personal" : "demo")}>{mode === "demo" ? copy.demoDisable : copy.demoEnable}</button>
+      {demoSummary && <div className="demo-summary" aria-live="polite">
+        <p>{copy.demoMedicationCount}: {new Intl.NumberFormat(language).format(demoSummary.medicationCount)}</p>
+        <p>{copy.demoWellbeingCount}: {new Intl.NumberFormat(language).format(demoSummary.wellbeingCount)}</p>
+        <p>{copy.demoDateRange}: {demoSummary.startDate && demoSummary.endDate ? `${demoSummary.startDate} – ${demoSummary.endDate}` : copy.demoEmpty}</p>
+      </div>}
+      {mode === "demo" && demoSummary && <div className="button-row">
+        {demoSummary.medicationCount + demoSummary.wellbeingCount === 0
+          ? <button type="button" disabled={demoPending} onClick={() => void runDemoOperation("generate")}>{copy.demoGenerate}</button>
+          : <button type="button" disabled={demoPending} onClick={() => setDemoConfirm("regenerate")}>{copy.demoRegenerate}</button>}
+        <button type="button" className="secondary" disabled={demoPending || demoSummary.medicationCount + demoSummary.wellbeingCount === 0} onClick={() => setDemoConfirm("clear")}>{copy.demoClear}</button>
+      </div>}
+      {demoConfirm && <div className="restore-preview" role="group" aria-label={demoConfirm === "clear" ? copy.demoConfirmClear : copy.demoConfirmRegenerate}>
+        <p>{demoConfirm === "clear" ? copy.demoConfirmClear : copy.demoConfirmRegenerate}</p><div className="button-row">
+          <button type="button" className="danger" disabled={demoPending} onClick={() => void runDemoOperation(demoConfirm === "clear" ? "clear" : "generate")}>{copy.demoConfirm}</button>
+          <button type="button" className="secondary" disabled={demoPending} onClick={() => setDemoConfirm(null)}>{copy.cancel}</button>
+        </div></div>}
+      {demoPending && <p role="status">{copy.loading}</p>}
+      {demoError && <p className="notice error" role="alert">{copy.demoError}</p>}
+    </div>
     <div className="panel settings-panel"><h2>{copy.theme}</h2><div className="theme-choices" role="group" aria-label={copy.theme}>
       {(["light", "dark-purple"] as const).map((value) => <button key={value} type="button" className={`theme-choice ${theme === value ? "selected" : ""}`} aria-pressed={theme === value} onClick={() => setTheme(value)}><span className={`theme-preview ${value}`} aria-hidden="true"><i /><i /></span>{value === "light" ? copy.light : copy.darkPurple}</button>)}
     </div></div>
@@ -146,6 +212,7 @@ export function SettingsView({ timeZone, createBackup, prepareRestore, replaceFr
     </div>
     <div className="panel settings-panel"><h2>{copy.backup}</h2>
       <p>{copy.backupDescription}</p>
+      {mode === "demo" && <p>{copy.demoBackup}</p>}
       <p className="backup-warning">{copy.backupPrivacyWarning}</p>
       <button type="button" onClick={downloadBackup} disabled={backupPending}>{backupPending ? copy.backupCreating : copy.backupDownload}</button>
       {backupMessage && <p className={backupMessage === "backupError" ? "notice error" : "notice success"} role={backupMessage === "backupError" ? "alert" : "status"}>{copy[backupMessage as keyof typeof copy]}</p>}

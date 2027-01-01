@@ -1,5 +1,24 @@
 import { parseIsoTimestamp } from "./time";
-import type { WellbeingInput, WellbeingRecord } from "./types";
+import type { LocalDate, WellbeingInput, WellbeingRecord } from "./types";
+
+// Keep only the active timezone's formatter, never a record or its derived date.
+let dateFormat: { timeZone: string; formatter: Intl.DateTimeFormat } | undefined;
+
+/** Project timed assessments into the viewing zone. Legacy dates stay fixed. */
+export function wellbeingDate(record: WellbeingRecord, timeZone: string): LocalDate {
+  if (record.legacyDate !== null) return record.legacyDate;
+  const instant = record.recordedAt === null ? null : parseIsoTimestamp(record.recordedAt);
+  if (instant === null) throw new RangeError("Invalid wellbeing timestamp");
+  if (!dateFormat || dateFormat.timeZone !== timeZone) {
+    const formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone, calendar: "gregory", numberingSystem: "latn", year: "numeric", month: "2-digit", day: "2-digit",
+    });
+    dateFormat = { timeZone, formatter };
+  }
+  const parts = dateFormat.formatter.formatToParts(instant);
+  const part = (name: string) => parts.find((item) => item.type === name)!.value;
+  return `${part("year").padStart(4, "0")}-${part("month")}-${part("day")}`;
+}
 
 /** Check calendar validity without converting the stored day to a viewing timezone. */
 export function isWellbeingDate(date: unknown): date is string {

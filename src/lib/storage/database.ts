@@ -13,9 +13,10 @@ export type MedicationDatabase = Dexie & {
   medications: EntityTable<StoredMedicationRecord, "id">;
   dailyWellbeing: EntityTable<DailyWellbeing, "date">;
   wellbeing: EntityTable<StoredWellbeingRecord, "id">;
+  demoMetadata: EntityTable<{ key: string }, "key">;
 };
 
-export function createDatabase(name: string): MedicationDatabase {
+export function createDatabase(name: string, demo = false): MedicationDatabase {
   const database = new Dexie(name) as MedicationDatabase;
   database.version(1).stores({ medications: "id, takenAtEpochMs" });
   database.version(2).stores({ dailyWellbeing: "date" });
@@ -29,5 +30,6 @@ export function createDatabase(name: string): MedicationDatabase {
     })));
     await old.clear();
   });
+  if (demo) database.version(4).stores({ demoMetadata: "key" });
   return database;
 }
