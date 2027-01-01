@@ -74,6 +74,34 @@ test("multiple assessments, CRUD, and report data preserve records", async (t) =
   }
 });
 
+test("report reads both stores in one snapshot while a concurrent update waits", async (t) => {
+  const { database, repository } = fixture(t);
+  await database.medications.add(medication);
+  const assessment = {
+    id: "synthetic-assessment", recordedAt: "2028-02-29T04:05:00+01:00", legacyDate: null,
+    score: 6, note: null, createdAt: "2028-02-29T03:05:00Z", updatedAt: "2028-02-29T03:05:00Z",
+    recordedAtEpochMs: Date.parse("2028-02-29T04:05:00+01:00"),
+  };
+  await database.wellbeing.add(assessment);
+
+  const original = repository.listWellbeingByDateRange;
+  let write: Promise<unknown> | undefined;
+  repository.listWellbeingByDateRange = (start, end, zone) => {
+    write = Dexie.ignoreTransaction(() => database.transaction("rw", database.medications, database.wellbeing, async () => {
+      await database.medications.update(medication.id, { dosage: "changed" });
+      await database.wellbeing.update(assessment.id, { score: 9 });
+    }));
+    return original(start, end, zone);
+  };
+
+  const report = await repository.listReportData("2028-02-29", "2028-02-29", "UTC");
+  await write;
+  assert.equal(report.medications[0].dosage, medication.dosage);
+  assert.equal(report.wellbeing[0].score, assessment.score);
+  assert.equal((await database.medications.get(medication.id))?.dosage, "changed");
+  assert.equal((await database.wellbeing.get(assessment.id))?.score, 9);
+});
+
 test("range queries order offsets chronologically and group in viewing timezone", async (t) => {
   const { database, repository } = fixture(t);
   const make = (id: string, recordedAt: string) => ({ id, recordedAt, legacyDate: null, score: 4, note: null,

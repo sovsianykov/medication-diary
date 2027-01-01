@@ -173,11 +173,13 @@ export function createMedicationRepository(
       return groupByLocalDate(await repository.listByDateRange(start, end, timeZone), timeZone);
     },
     async listReportData(start, end, timeZone) {
-      const [medications, wellbeing] = await Promise.all([
-        repository.listByDateRange(start, end, timeZone),
-        repository.listWellbeingByDateRange(start, end, timeZone),
-      ]);
-      return { medications, wellbeing };
+      return database.transaction("r", database.medications, database.wellbeing, async () => {
+        const [medications, wellbeing] = await Promise.all([
+          repository.listByDateRange(start, end, timeZone),
+          repository.listWellbeingByDateRange(start, end, timeZone),
+        ]);
+        return { medications, wellbeing };
+      });
     },
     async createBackup(now = new Date()) {
       const { medications, wellbeing } = await database.transaction("r", database.medications, database.wellbeing, async () => ({

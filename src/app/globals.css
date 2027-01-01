@@ -195,3 +195,11 @@ p { margin: 0 0 0.75rem; }
 .demo-indicator { background: var(--accent); color: #fff; padding: 0.45rem 1rem; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
 .demo-summary { margin-top: 1rem; }
 .demo-summary p { margin: 0.2rem 0; }
+
+.pdf-settings { margin-bottom: 1rem; }
+.pdf-fields, .pdf-sections { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 0.75rem; }
+.pdf-fields > legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.pdf-sections legend { font-weight: 600; margin-bottom: 0.5rem; }
+.pdf-checkbox { display: flex; align-items: center; gap: 0.75rem; min-height: 48px; cursor: pointer; }
+.pdf-checkbox input { width: 1.25rem; height: 1.25rem; accent-color: var(--accent); }
+.stats-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }

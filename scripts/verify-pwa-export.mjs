@@ -4,6 +4,22 @@ import { relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isApplicationAsset } from "./generate-precache.mjs";
 
+// The report embeds the local font as base64 in a JavaScript chunk. Checking
+// these bytes and library entry points in precached chunks catches an offline
+// build that accidentally omits its report renderer or uses a remote font.
+export async function verifyReportAssets(root, paths, fontBytes) {
+  let font = false, pdf = false, tables = false;
+  const encodedFont = fontBytes.toString("base64");
+  for (const path of paths) {
+    if (!path.startsWith("_next/static/") || !path.endsWith(".js")) continue;
+    const source = await readFile(resolve(root, path), "utf8");
+    font ||= source.includes(encodedFont);
+    pdf ||= source.includes("addFileToVFS");
+    tables ||= source.includes("lastAutoTable");
+  }
+  if (!font || !pdf || !tables) throw new Error(`Missing precached PDF assets: ${[!font && "local font", !pdf && "jsPDF", !tables && "jspdf-autotable"].filter(Boolean).join(", ")}`);
+}
+
 export async function verifyPwaExport({ directory = "out", basePath = process.env.NEXT_PUBLIC_BASE_PATH || "" } = {}) {
   const root = resolve(directory);
   const worker = await readFile(resolve(root, "sw.js"), "utf8");
@@ -31,6 +47,8 @@ export async function verifyPwaExport({ directory = "out", basePath = process.en
     }
   }
   await checkCoverage(root);
+  const fontBytes = await readFile(new URL("../src/lib/report/fonts/NotoSans-Regular.ttf", import.meta.url));
+  await verifyReportAssets(root, [...listed].map((url) => url.slice(basePath.length + 1)), fontBytes);
   const html = await readFile(resolve(root, "index.html"), "utf8");
   for (const [, ref] of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
     if (!ref.startsWith("/")) continue;

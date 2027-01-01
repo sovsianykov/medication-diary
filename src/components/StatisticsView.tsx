@@ -7,6 +7,8 @@ import type { LocalMedicationRepository } from "../lib/storage";
 import { MEDICATION_OPTIONS } from "../lib/ui/medication-options";
 import { usePreferences } from "../lib/ui/PreferencesContext";
 import { formatDosage } from "../lib/ui/statistics";
+import type { DataMode } from "../lib/ui/preferences";
+import { PdfExportSettings } from "./PdfExportSettings";
 import { MedicationChart, WellbeingChart } from "./StatisticsCharts";
 
 type Report = Awaited<ReturnType<LocalMedicationRepository["listReportData"]>>;
@@ -17,12 +19,15 @@ interface StatisticsProps {
   today: LocalDate;
   timeZone: string;
   onBack: () => void;
+  mode: DataMode;
+  isModeCurrent: () => boolean;
   readNames: () => Promise<string[]>;
   readStatistics: Reader;
 }
 
-export function StatisticsView({ today, timeZone, readNames, readStatistics, onBack }: StatisticsProps) {
+export function StatisticsView({ today, timeZone, readNames, readStatistics, onBack, mode, isModeCurrent }: StatisticsProps) {
   const { copy, language } = usePreferences();
+  const [exportOpen, setExportOpen] = useState(false);
   const [period, setPeriod] = useState<Period>(7);
   const [custom, setCustom] = useState(() => presetRange(today, 7, timeZone));
   const [medication, setMedication] = useState<string>(MEDICATION_OPTIONS[0]);
@@ -45,8 +50,11 @@ export function StatisticsView({ today, timeZone, readNames, readStatistics, onB
   return <section aria-labelledby="statistics-heading" className="statistics">
     <div className="section-heading">
       <h1 id="statistics-heading">{copy.statistics}</h1>
-      <button type="button" className="secondary" onClick={onBack}>‹ {copy.backToHistory}</button>
+      <div className="stats-actions"><button type="button" className="secondary" onClick={() => setExportOpen(!exportOpen)} aria-expanded={exportOpen} aria-controls="pdf-export-panel">{copy.pdfExport}</button>
+      <button type="button" className="secondary" onClick={onBack}>‹ {copy.backToHistory}</button></div>
     </div>
+    {exportOpen && <div id="pdf-export-panel"><PdfExportSettings today={today} initialRange={range} initialPeriod={period}
+      mode={mode} isModeCurrent={isModeCurrent} readStatistics={readStatistics} onClose={() => setExportOpen(false)} /></div>}
     <div className="panel stats-range">
       <div role="group" aria-label={copy.statsPeriod} className="stats-presets">
         {([7, 14, 30, "custom"] as const).map((value) =>
