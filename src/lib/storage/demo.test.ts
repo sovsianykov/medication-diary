@@ -56,7 +56,9 @@ test("demo isolation, initialization, backup provenance, clearing and statistics
   assert.ok(first.medicationCount > 100 && first.wellbeingCount > 150);
   assert.deepEqual(await personal.list(), [record]);
   const backup = await demo.createBackup();
+  assert.equal(JSON.parse(backup.json).formatVersion, 2);
   assert.equal(JSON.parse(backup.json).syntheticData, true);
+  assert.equal(JSON.parse(backup.json).wellbeing.length, first.wellbeingCount);
   assert.throws(() => personal.prepareRestore(backup.json));
   await assert.rejects(personal.replaceFromBackup(demo.prepareRestore(backup.json)));
   const range = { start: first.startDate!, end: first.endDate!, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone };

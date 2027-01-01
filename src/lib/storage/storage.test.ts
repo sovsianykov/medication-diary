@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import Dexie from "dexie";
 import type { MedicationRecord } from "../domain";
+import { createDatabase } from "./database";
 import {
   BackupValidationError,
   createMedicationRepository,
@@ -120,6 +121,61 @@ test("write failure after clear rolls back the replacement transaction", async (
       Object.defineProperty(IDBObjectStore.prototype, "add", { configurable: true, value: originalAdd });
     }
     assert.deepEqual(await repository.list(), [example]);
+  });
+});
+
+test("v2 restores timed and legacy wellbeing and v1 leaves wellbeing unchanged", async () => {
+  await withRepository(async (repository, name) => {
+    const db = createDatabase(name);
+    const timestamp = "2026-03-29T01:30:00+01:00";
+    const metadata = "2026-04-01T10:00:00.000Z";
+    const timed = { id: "timed", recordedAt: timestamp, legacyDate: null, score: 8, note: "synthetic", createdAt: metadata, updatedAt: metadata };
+    const legacy = { ...timed, id: "legacy", recordedAt: null, legacyDate: "2026-03-28" };
+    await db.wellbeing.bulkAdd([{ ...timed, recordedAtEpochMs: Date.parse(timestamp) }, legacy]);
+    await repository.save(example);
+    const backup = repository.prepareRestore((await repository.createBackup()).json);
+    assert.equal(backup.formatVersion, 2);
+    if (backup.formatVersion !== 2) throw new Error("Expected v2");
+    assert.equal(backup.wellbeingCount, 2);
+    await db.wellbeing.clear();
+    await repository.delete(example.id);
+    await repository.replaceFromBackup(backup);
+    assert.deepEqual(await repository.getWellbeing("timed"), timed);
+    assert.deepEqual(await repository.getWellbeing("legacy"), legacy);
+    assert.deepEqual(await repository.list(), [example]);
+    const v1 = repository.prepareRestore(JSON.stringify({ formatVersion: 1, exportedAt: metadata, records: [] }));
+    await repository.replaceFromBackup(v1);
+    assert.deepEqual(await repository.list(), []);
+    assert.deepEqual(await repository.getWellbeing("timed"), timed);
+    assert.deepEqual(await repository.getWellbeing("legacy"), legacy);
+    db.close();
+  });
+});
+
+test("v2 wellbeing insertion failure rolls back both tables", async () => {
+  await withRepository(async (repository, name) => {
+    const db = createDatabase(name);
+    const stamp = "2026-04-01T10:00:00.000Z";
+    const original = { id: "old-wellbeing", recordedAt: null, legacyDate: "2026-03-28", score: 7, note: null, createdAt: stamp, updatedAt: stamp };
+    await db.wellbeing.add(original);
+    await repository.save(example);
+    const prepared = repository.prepareRestore(JSON.stringify({ formatVersion: 2, exportedAt: stamp,
+      records: [{ ...example, id: "new-medication" }], wellbeing: [{ ...original, id: "new-wellbeing" }] }));
+    const originalAdd = IDBObjectStore.prototype.add;
+    let medicationAdded = false;
+    Object.defineProperty(IDBObjectStore.prototype, "add", { configurable: true,
+      value: function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["add"]>) {
+        if (this.name === "wellbeing") throw new DOMException("Synthetic wellbeing failure", "QuotaExceededError");
+        if (this.name === "medications") medicationAdded = true;
+        return originalAdd.apply(this, args);
+      },
+    });
+    try { await assert.rejects(repository.replaceFromBackup(prepared), /Synthetic wellbeing failure/); }
+    finally { Object.defineProperty(IDBObjectStore.prototype, "add", { configurable: true, value: originalAdd }); }
+    assert.equal(medicationAdded, true);
+    assert.deepEqual(await repository.list(), [example]);
+    assert.deepEqual(await repository.getWellbeing(original.id), original);
+    db.close();
   });
 });
 

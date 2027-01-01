@@ -34,7 +34,7 @@ export function SettingsView({ mode, onSwitchMode, onDemoGenerated, timeZone, cr
   const [restorePending, setRestorePending] = useState(false);
   const [prepared, setPrepared] = useState<PreparedBackup | null>(null);
   const [backupMessage, setBackupMessage] = useState("");
-  const [restoreMessage, setRestoreMessage] = useState("");
+  const [restoreMessage, setRestoreMessage] = useState<{ medicationCount: number; wellbeingCount: number | null } | null>(null);
   const [restoreError, setRestoreError] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const fileRevision = useRef(0);
@@ -105,7 +105,7 @@ export function SettingsView({ mode, onSwitchMode, onDemoGenerated, timeZone, cr
     const selection = ++fileRevision.current;
     setPrepared(null);
     setRestoreError("");
-    setRestoreMessage("");
+    setRestoreMessage(null);
     if (!file) return;
     setRestorePending(true);
     let contents: string;
@@ -134,7 +134,7 @@ export function SettingsView({ mode, onSwitchMode, onDemoGenerated, timeZone, cr
     fileRevision.current += 1;
     setPrepared(null);
     setRestoreError("");
-    setRestoreMessage("");
+    setRestoreMessage(null);
     setRestorePending(false);
     if (fileInput.current) fileInput.current.value = "";
   }
@@ -144,12 +144,12 @@ export function SettingsView({ mode, onSwitchMode, onDemoGenerated, timeZone, cr
     restoreLock.current = true;
     setRestorePending(true);
     setRestoreError("");
-    setRestoreMessage("");
+    setRestoreMessage(null);
     try {
       const count = await replaceFromBackup(prepared);
       setPrepared(null);
       if (fileInput.current) fileInput.current.value = "";
-      setRestoreMessage(String(count));
+      setRestoreMessage({ medicationCount: count, wellbeingCount: prepared.formatVersion === 2 ? prepared.wellbeingCount : null });
       onRestore();
     } catch (reason) {
       setRestoreError(reason instanceof BackupValidationError
@@ -223,10 +223,11 @@ export function SettingsView({ mode, onSwitchMode, onDemoGenerated, timeZone, cr
         <input ref={fileInput} id="backup-file" type="file" accept=".json,application/json" onChange={selectFile} disabled={restorePending} /></div>
       {restorePending && <p role="status">{prepared ? copy.backupRestoring : copy.backupChecking}</p>}
       {restoreError && <p className="notice error" role="alert">{copy[restoreError as keyof typeof copy]}</p>}
-      {restoreMessage && <p className="notice success" role="status">{copy.backupRestored} {copy.backupRecordCount}: {new Intl.NumberFormat(language).format(Number(restoreMessage))}.</p>}
+      {restoreMessage && <p className="notice success" role="status">{copy.backupRestored} {copy.backupRecordCount}: {new Intl.NumberFormat(language).format(restoreMessage.medicationCount)}. {restoreMessage.wellbeingCount !== null && <>{copy.backupWellbeingCount}: {new Intl.NumberFormat(language).format(restoreMessage.wellbeingCount)}.</>}</p>}
       {prepared && <div className="restore-preview" role="group" aria-label={copy.restorePreview}>
         <p><strong>{copy.backupRecordCount}: {new Intl.NumberFormat(language).format(prepared.recordCount)}</strong></p>
-        <p>{copy.restoreReplaceWarning}</p>
+        <p><strong>{copy.backupWellbeingCount}: {prepared.formatVersion === 2 ? new Intl.NumberFormat(language).format(prepared.wellbeingCount) : copy.backupNotIncluded}</strong></p>
+        <p>{prepared.formatVersion === 1 ? copy.restoreLegacyWarning : copy.restoreReplaceWarning}</p>
         <div className="button-row">
           <button type="button" className="danger" onClick={confirmRestore} disabled={restorePending}>{copy.restoreConfirm}</button>
           <button type="button" className="secondary" onClick={cancelRestore} disabled={restorePending}>{copy.cancel}</button>
