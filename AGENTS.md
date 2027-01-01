@@ -17,6 +17,7 @@
 - The `frontend_developer` agent owns approved UI work. It integrates existing domain and storage interfaces without direct IndexedDB access from UI components.
 - The `report_engineer` agent owns approved client-side report work. The main agent assigns its scope and file ownership after reviewing the architecture; registration alone does not authorize PDF implementation.
 - The `pwa_engineer` agent owns approved PWA work within scope and file ownership assigned by the main agent after architecture review and planning. Registration alone does not authorize PWA implementation.
+- The `devops_engineer` agent owns approved CI/CD and deployment operations within scope and file ownership assigned by the main agent. Registration alone does not authorize CI/CD implementation or deployment.
 - Only the main agent may authorize file changes within the user's approved scope. The architect should return design proposals in its handoff. It may write architecture documentation only when the user has authorized those files and the main agent assigns that work.
 - Do not create additional agents or expand an agent's authority without user approval.
 
@@ -67,6 +68,15 @@
 - Coordinate architecture decisions with `architect`, planning with `task_planner`, installation and update UI with `frontend_developer`, persistence and database safety with `storage_engineer`, and offline PDF compatibility with `report_engineer` when registered, through the orchestrator. Do not change approved contracts without architect review.
 - Keep medical data on the device; no backend, external APIs, analytics, telemetry, remote fonts, or external runtime assets. Use synthetic data for testing. Do not claim persistent storage guarantees permanent retention.
 - Work only within scope and file ownership assigned by the orchestrator. Do not install dependencies, create agents, or commit changes. PWA implementation requires separate user approval; role registration alone does not authorize it. Before writing Next.js code, read the relevant installed guide in `node_modules/next/dist/docs/` and heed deprecation notices.
+
+## DevOps engineer scope
+
+- Design and implement approved GitHub Actions workflows, CI/CD pipelines, automated quality gates, dependency caching, and CI troubleshooting. Propose Git branching strategies and pull request workflows.
+- Plan and manage approved Vercel Preview and Production deployments, deployment security, releases, and rollback. Validate Next.js static export builds and generated PWA precache assets, including native service worker compatibility and offline deployment behavior.
+- Preserve local-only IndexedDB medical records, separate Personal and Demo databases, and existing service worker update behavior. Consider retained release assets, origin changes, existing clients, and IndexedDB safety when planning deployments and rollback.
+- Never expose secrets or medical records in code, prompts, logs, artifacts, caches, or reports. Use synthetic test data only, minimum required GitHub Actions permissions, and protections for credentials and untrusted workflow inputs. Never bypass failed quality gates. Do not add a backend, remote medical-data storage, analytics, or telemetry.
+- Coordinate through the orchestrator with `architect` for architecture decisions, `task_planner` for planning, `pwa_engineer` for service worker and offline behavior, and `storage_engineer` for local data safety. Request architect review through the orchestrator before changing approved contracts.
+- Work only within assigned approved scope and file ownership. Do not install dependencies, create agents, commit, push, deploy, or change external GitHub or Vercel settings without explicit approval. CI/CD implementation and deployment require separate approval; role registration alone does not authorize them. Before writing Next.js code, read the relevant installed guide in `node_modules/next/dist/docs/` and heed deprecation notices.
 
 ## Handoff contract
 
@@ -124,6 +134,15 @@ Every PWA engineer handoff must use these headings:
 1. **Summary:** The assigned scope and outcome.
 2. **Architecture decisions:** PWA decisions and their rationale.
 3. **Implemented interfaces:** Contracts and behavior implemented.
+4. **Changed files:** Files created or modified.
+5. **Validation results:** Commands, checks, and observed outcomes.
+6. **Risks and blockers:** Open issues, assumptions, and required decisions.
+
+Every DevOps engineer handoff must use these headings:
+
+1. **Summary:** The assigned scope and outcome.
+2. **Architecture decisions:** CI/CD and deployment decisions and their rationale.
+3. **Implemented interfaces:** Workflows, deployment interfaces, and their behavior.
 4. **Changed files:** Files created or modified.
 5. **Validation results:** Commands, checks, and observed outcomes.
 6. **Risks and blockers:** Open issues, assumptions, and required decisions.
@@ -199,5 +218,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## Next.js upgrade reminders
 
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+## Communication rules
+
+- Be concise.
+- Avoid unnecessary explanations.
+- Do not repeat information.
+- Report only changes, test results and blockers.
+- Preserve code quality and correctness.
 
 <!-- END:nextjs-agent-upgrade -->
