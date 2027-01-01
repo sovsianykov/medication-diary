@@ -52,6 +52,10 @@ p { margin: 0 0 0.75rem; }
 .settings-panel { margin-bottom: 1rem; }
 .settings-panel h2 { margin-bottom: 0.25rem; }
 .settings-panel p { overflow-wrap: anywhere; }
+.settings-panel .notice { margin: 0.9rem 0 0; }
+.backup-warning { padding: 0.75rem; border-left: 4px solid var(--danger); background: #fff0f2; }
+.restore-preview { margin-top: 1rem; padding: 1rem; border: 1px solid var(--danger); border-radius: 0.8rem; }
+.restore-preview p:last-of-type { margin-bottom: 0; }
 .muted { color: var(--muted); margin: 1rem 0 0; }
 .bottom-nav { position: fixed; z-index: 20; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem; padding: 0.45rem max(0.45rem, env(safe-area-inset-right)) max(0.45rem, env(safe-area-inset-bottom)) max(0.45rem, env(safe-area-inset-left)); background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -3px 18px #163c3915; }
 .bottom-nav button { background: transparent; border: 0; border-radius: 0.65rem; color: var(--muted); }

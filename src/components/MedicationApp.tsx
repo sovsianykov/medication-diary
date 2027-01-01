@@ -90,6 +90,22 @@ export function MedicationApp() {
     finally { deleteLock.current = false; setDeletePending(false); }
   }
 
+  async function createBackup() {
+    const instance = repository.current;
+    if (!instance) throw new Error("Repository unavailable");
+    return instance.createBackup();
+  }
+  function prepareRestore(json: string) {
+    const instance = repository.current;
+    if (!instance) throw new Error("Repository unavailable");
+    return instance.prepareRestore(json);
+  }
+  async function replaceFromBackup(prepared: Parameters<LocalMedicationRepository["replaceFromBackup"]>[0]) {
+    const instance = repository.current;
+    if (!instance) throw new Error("Repository unavailable");
+    return instance.replaceFromBackup(prepared);
+  }
+
   const records = groups.flatMap((group) => group.medications);
   return <div className="app-shell"><header className="app-header"><div className="app-brand">{copy.app}</div></header>
     <main id="main-content" className="app-main">
@@ -98,7 +114,7 @@ export function MedicationApp() {
       {view !== "settings" && loading ? <p className="panel empty" role="status">{copy.loading}</p> : null}
       {view === "today" && !loading && !error && !editing && <TodayView records={records} timeZone={timeZone} onAdd={() => setEditing("new")} onEdit={edit} onDelete={remove} />}
       {view === "history" && !loading && !error && !editing && <HistoryView groups={groups} date={historyDate} timeZone={timeZone} onDateChange={(date) => { setHistoryDate(date); setLoading(true); }} onEdit={edit} onDelete={remove} />}
-      {view === "settings" && timeZone && <SettingsView timeZone={timeZone} />}
+      {view === "settings" && timeZone && ready && <SettingsView timeZone={timeZone} createBackup={createBackup} prepareRestore={prepareRestore} replaceFromBackup={replaceFromBackup} onRestore={() => { setGroups([]); setRevision((value) => value + 1); }} />}
       {editing && <MedicationForm key={editing === "new" ? "new" : editing.id} record={editing === "new" ? undefined : editing} timeZone={timeZone} onSave={save} onCancel={() => setEditing(null)} />}
     </main>
     <nav className="bottom-nav" aria-label="Основная навигация">

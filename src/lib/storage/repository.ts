@@ -1,5 +1,6 @@
 import { groupByLocalDate, parseIsoTimestamp, validateMedicationRecord } from "../domain";
 import type { DailyRecord, LocalDate, MedicationRecord, MedicationRepository, ValidationIssue } from "../domain";
+import { BackupValidationError, prepareBackupRestore, serializeBackup, validateBackup, type PreparedBackup } from "./backup";
 import { createDatabase, type StoredMedicationRecord } from "./database";
 
 const DAY_MS = 86_400_000;
@@ -18,6 +19,9 @@ export class RecordValidationError extends Error {
 export interface LocalMedicationRepository extends MedicationRepository {
   listByDateRange(start: LocalDate, end: LocalDate, timeZone: string): Promise<MedicationRecord[]>;
   listDailyRecords(start: LocalDate, end: LocalDate, timeZone: string): Promise<DailyRecord[]>;
+  createBackup(now?: Date): Promise<{ json: string; filename: string }>;
+  prepareRestore(json: string): PreparedBackup;
+  replaceFromBackup(prepared: PreparedBackup): Promise<number>;
   close(): void;
 }
 
@@ -108,6 +112,31 @@ export function createMedicationRepository(
     },
     async listDailyRecords(start, end, timeZone) {
       return groupByLocalDate(await repository.listByDateRange(start, end, timeZone), timeZone);
+    },
+    async createBackup(now = new Date()) {
+      return serializeBackup(await repository.list(), now);
+    },
+    prepareRestore(json) {
+      return prepareBackupRestore(json);
+    },
+    async replaceFromBackup(prepared) {
+      const backup = validateBackup({
+        formatVersion: prepared.formatVersion,
+        exportedAt: prepared.exportedAt,
+        records: prepared.records,
+      });
+      if (prepared.recordCount !== backup.recordCount) {
+        throw new BackupValidationError("invalid_backup");
+      }
+      const stored: StoredMedicationRecord[] = backup.records.map((record) => ({
+        ...record,
+        takenAtEpochMs: parseIsoTimestamp(record.takenAt)!,
+      }));
+      await database.transaction("rw", database.medications, async () => {
+        await database.medications.clear();
+        await database.medications.bulkAdd(stored);
+      });
+      return stored.length;
     },
     close() {
       database.close();

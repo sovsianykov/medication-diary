@@ -4,6 +4,7 @@ import test from "node:test";
 import Dexie from "dexie";
 import type { MedicationRecord } from "../domain";
 import {
+  BackupValidationError,
   createMedicationRepository,
   getPersistenceStatus,
   RecordValidationError,
@@ -49,6 +50,77 @@ test("server import does not initialize IndexedDB and factory requires browser e
   restoreGlobal("window", originalWindow);
   assert.equal(typeof window, "undefined");
   assert.throws(() => createMedicationRepository(), /outside the browser/);
+});
+
+test("backup round trip atomically replaces records and preserves IDs and timestamps", async () => {
+  await withRepository(async (repository) => {
+    const second = { ...example, id: "synthetic-2", takenAt: "2026-03-29T03:30:00+02:00" };
+    await repository.save(example);
+    await repository.save(second);
+    const output = await repository.createBackup(new Date("2027-01-01T10:20:30.456Z"));
+    assert.equal(output.filename, "medication-diary-backup-20270101T102030456Z.json");
+    const prepared = repository.prepareRestore(output.json);
+    assert.equal(prepared.recordCount, 2);
+    await repository.delete(example.id);
+    assert.equal(await repository.replaceFromBackup(prepared), 2);
+    assert.deepEqual(await repository.list(), [example, second]);
+
+    const empty = repository.prepareRestore(JSON.stringify({
+      formatVersion: 1, exportedAt: "2027-01-01T10:20:30.456Z", records: [],
+    }));
+    assert.equal(await repository.replaceFromBackup(empty), 0);
+    assert.deepEqual(await repository.list(), []);
+  });
+});
+
+test("invalid and mutated prepared backups leave existing records intact", async () => {
+  await withRepository(async (repository) => {
+    await repository.save(example);
+    const valid = await repository.createBackup(new Date("2027-01-01T10:20:30.456Z"));
+    const invalidFiles = [
+      "{",
+      JSON.stringify({ formatVersion: 2, exportedAt: "2027-01-01T10:20:30.456Z", records: [] }),
+      JSON.stringify({ formatVersion: 1, exportedAt: "2027-01-01T10:20:30.456Z", records: [{ ...example, id: "" }] }),
+    ];
+    for (const json of invalidFiles) {
+      assert.throws(() => repository.prepareRestore(json), BackupValidationError);
+      assert.deepEqual(await repository.list(), [example]);
+    }
+    const prepared = repository.prepareRestore(valid.json);
+    prepared.records[0].takenAt = "invalid";
+    await assert.rejects(repository.replaceFromBackup(prepared), BackupValidationError);
+    assert.deepEqual(await repository.list(), [example]);
+  });
+});
+
+test("write failure after clear rolls back the replacement transaction", async () => {
+  await withRepository(async (repository) => {
+    await repository.save(example);
+    const replacement = [
+      { ...example, id: "synthetic-new-1" },
+      { ...example, id: "synthetic-new-2" },
+    ];
+    const prepared = repository.prepareRestore(JSON.stringify({
+      formatVersion: 1, exportedAt: "2027-01-01T10:20:30.456Z", records: replacement,
+    }));
+    const originalAdd = IDBObjectStore.prototype.add;
+    let addCalls = 0;
+    Object.defineProperty(IDBObjectStore.prototype, "add", {
+      configurable: true,
+      value: function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["add"]>) {
+        addCalls += 1;
+        if (addCalls === 2) throw new DOMException("Synthetic write failure", "QuotaExceededError");
+        return originalAdd.apply(this, args);
+      },
+    });
+    try {
+      await assert.rejects(repository.replaceFromBackup(prepared), /Synthetic write failure/);
+      assert.equal(addCalls, 2);
+    } finally {
+      Object.defineProperty(IDBObjectStore.prototype, "add", { configurable: true, value: originalAdd });
+    }
+    assert.deepEqual(await repository.list(), [example]);
+  });
 });
 
 test("CRUD stores individual records and preserves domain fields across reopen", async () => {
