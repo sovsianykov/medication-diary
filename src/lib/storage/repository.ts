@@ -1,7 +1,11 @@
-import { groupByLocalDate, parseIsoTimestamp, validateMedicationRecord } from "../domain";
-import type { DailyRecord, LocalDate, MedicationRecord, MedicationRepository, ValidationIssue } from "../domain";
+import {
+  groupByLocalDate, parseIsoTimestamp, validateMedicationRecord, validateWellbeingInput,
+} from "../domain";
+import type {
+  DailyRecord, LocalDate, MedicationRecord, MedicationRepository, ValidationIssue, WellbeingRecord, WellbeingRepository,
+} from "../domain";
 import { BackupValidationError, prepareBackupRestore, serializeBackup, validateBackup, type PreparedBackup } from "./backup";
-import { createDatabase, type StoredMedicationRecord } from "./database";
+import { createDatabase, type StoredMedicationRecord, type StoredWellbeingRecord } from "./database";
 
 const DAY_MS = 86_400_000;
 const LOCAL_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -16,9 +20,10 @@ export class RecordValidationError extends Error {
   }
 }
 
-export interface LocalMedicationRepository extends MedicationRepository {
+export interface LocalMedicationRepository extends MedicationRepository, WellbeingRepository {
   listByDateRange(start: LocalDate, end: LocalDate, timeZone: string): Promise<MedicationRecord[]>;
   listDailyRecords(start: LocalDate, end: LocalDate, timeZone: string): Promise<DailyRecord[]>;
+  listReportData(start: LocalDate, end: LocalDate, timeZone: string): Promise<{ medications: MedicationRecord[]; wellbeing: WellbeingRecord[] }>;
   createBackup(now?: Date): Promise<{ json: string; filename: string }>;
   prepareRestore(json: string): PreparedBackup;
   replaceFromBackup(prepared: PreparedBackup): Promise<number>;
@@ -34,6 +39,21 @@ function toRecord(stored: StoredMedicationRecord): MedicationRecord {
     effectStartedAt: stored.effectStartedAt,
     effectEndedAt: stored.effectEndedAt,
   };
+}
+
+function toWellbeing(stored: StoredWellbeingRecord): WellbeingRecord {
+  const { id, recordedAt, legacyDate, score, note, createdAt, updatedAt } = stored;
+  return { id, recordedAt, legacyDate, score, note, createdAt, updatedAt };
+}
+
+function wellbeingDate(record: StoredWellbeingRecord, timeZone: string): string {
+  if (record.legacyDate !== null) return record.legacyDate;
+  const instant = record.recordedAt === null ? null : parseIsoTimestamp(record.recordedAt);
+  if (instant === null) throw new RangeError("Invalid wellbeing timestamp");
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone, calendar: "gregory", numberingSystem: "latn",
+    year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(instant));
+  const part = (name: string) => parts.find((item) => item.type === name)?.value;
+  return `${part("year")?.padStart(4, "0")}-${part("month")}-${part("day")}`;
 }
 
 function compareRecords(left: StoredMedicationRecord, right: StoredMedicationRecord): number {
@@ -76,6 +96,53 @@ export function createMedicationRepository(
   const database = createDatabase(options.databaseName ?? "medication-diary");
 
   const repository: LocalMedicationRepository = {
+    async getWellbeing(id) {
+      const record = await database.wellbeing.get(id);
+      return record ? toWellbeing(record) : null;
+    },
+    async createWellbeing(input) {
+      const invalid = validateWellbeingInput(input);
+      if (invalid.length) throw new RangeError(`Invalid wellbeing fields: ${invalid.join(", ")}`);
+      const now = new Date().toISOString();
+      const record: StoredWellbeingRecord = {
+        id: crypto.randomUUID(), recordedAt: now, legacyDate: null, score: input.score,
+        note: input.note?.trim() ? input.note : null, createdAt: now, updatedAt: now,
+        recordedAtEpochMs: Date.parse(now),
+      };
+      await database.transaction("rw", database.wellbeing, () => database.wellbeing.add(record));
+      return toWellbeing(record);
+    },
+    async updateWellbeing(id, input) {
+      const invalid = validateWellbeingInput(input);
+      if (invalid.length) throw new RangeError(`Invalid wellbeing fields: ${invalid.join(", ")}`);
+      return database.transaction("rw", database.wellbeing, async () => {
+        const previous = await database.wellbeing.get(id);
+        if (!previous) throw new RangeError("Wellbeing record not found");
+        const record = { ...previous, score: input.score, note: input.note?.trim() ? input.note : null, updatedAt: new Date().toISOString() };
+        await database.wellbeing.put(record);
+        return toWellbeing(record);
+      });
+    },
+    async deleteWellbeing(id) {
+      await database.transaction("rw", database.wellbeing, () => database.wellbeing.delete(id));
+    },
+    async listWellbeingByDateRange(start, end, timeZone) {
+      const [startEpoch, endEpoch] = validateRange(start, end, timeZone);
+      const [timed, legacy] = await Promise.all([
+        database.wellbeing.where("recordedAtEpochMs").between(startEpoch - 2 * DAY_MS, endEpoch + 3 * DAY_MS, true, false).toArray(),
+        database.wellbeing.where("legacyDate").between(start, end, true, true).toArray(),
+      ]);
+      return [...timed, ...legacy].filter((record) => {
+        const date = wellbeingDate(record, timeZone);
+        return date >= start && date <= end;
+      }).sort((a, b) => {
+        const dateOrder = wellbeingDate(a, timeZone).localeCompare(wellbeingDate(b, timeZone));
+        if (dateOrder) return dateOrder;
+        if (a.recordedAtEpochMs === undefined && b.recordedAtEpochMs !== undefined) return 1;
+        if (a.recordedAtEpochMs !== undefined && b.recordedAtEpochMs === undefined) return -1;
+        return (a.recordedAtEpochMs ?? 0) - (b.recordedAtEpochMs ?? 0) || a.id.localeCompare(b.id);
+      }).map(toWellbeing);
+    },
     async getById(id) {
       const stored = await database.medications.get(id);
       return stored ? toRecord(stored) : null;
@@ -112,6 +179,13 @@ export function createMedicationRepository(
     },
     async listDailyRecords(start, end, timeZone) {
       return groupByLocalDate(await repository.listByDateRange(start, end, timeZone), timeZone);
+    },
+    async listReportData(start, end, timeZone) {
+      const [medications, wellbeing] = await Promise.all([
+        repository.listByDateRange(start, end, timeZone),
+        repository.listWellbeingByDateRange(start, end, timeZone),
+      ]);
+      return { medications, wellbeing };
     },
     async createBackup(now = new Date()) {
       return serializeBackup(await repository.list(), now);

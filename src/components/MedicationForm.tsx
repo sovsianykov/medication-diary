@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { validateMedicationRecord } from "../lib/domain";
 import type { MedicationRecord, ValidationIssue } from "../lib/domain";
-import { copy } from "../lib/ui/copy";
+import { usePreferences } from "../lib/ui/PreferencesContext";
 import { DOSAGE_OPTIONS, MEDICATION_OPTIONS } from "../lib/ui/medication-options";
 import { editableWallTime, offsetChoices, timestampNowWithOffset } from "../lib/ui/time";
 
@@ -20,6 +20,7 @@ export function MedicationForm({ record, timeZone, onSave, onCancel }: {
   onSave: (record: MedicationRecord) => Promise<void>;
   onCancel: () => void;
 }) {
+  const { copy } = usePreferences();
   const [name, setName] = useState(record?.medicationName ?? "");
   const [dosage, setDosage] = useState(record?.dosage ?? "");
   const [times, setTimes] = useState<Record<TimeKey, TimeDraft>>(() => ({
@@ -60,7 +61,7 @@ export function MedicationForm({ record, timeZone, onSave, onCancel }: {
     setPending(true);
     setError("");
     try { await onSave(candidate); }
-    catch { setError(copy.saveError); }
+    catch { setError("saveError"); }
     finally { submitting.current = false; setPending(false); }
   }
 
@@ -122,7 +123,7 @@ export function MedicationForm({ record, timeZone, onSave, onCancel }: {
     {timeField("takenAt", copy.takenAt)}
     {timeField("effectStartedAt", copy.effectStartedAt, copy.markStartNow)}
     {timeField("effectEndedAt", copy.effectEndedAt, copy.markEndNow)}
-    {error && <p className="notice error" role="alert">{error}</p>}
+    {error && <p className="notice error" role="alert">{copy.saveError}</p>}
     <div className="button-row"><button type="submit" disabled={pending}>{pending ? copy.saving : copy.save}</button>
       <button type="button" className="secondary" onClick={onCancel} disabled={pending}>{copy.cancel}</button></div>
   </form>;

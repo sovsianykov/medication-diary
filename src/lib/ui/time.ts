@@ -1,3 +1,4 @@
+import type { Language } from "./preferences";
 import type { IsoTimestamp, LocalDate } from "../domain";
 
 const pad = (value: number, width = 2) => String(value).padStart(width, "0");
@@ -66,16 +67,24 @@ export function offsetChoices(wall: string, timeZone: string): IsoTimestamp[] {
   }).filter((value): value is string => value !== null).sort((a, b) => Date.parse(a) - Date.parse(b));
 }
 
-export function formatTimestamp(iso: IsoTimestamp, timeZone: string): string {
-  return new Intl.DateTimeFormat("ru-RU", {
+export function formatTimestamp(iso: IsoTimestamp, timeZone: string, language: Language = "ru"): string {
+  return new Intl.DateTimeFormat(language, {
     timeZone, year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
   }).format(new Date(iso));
 }
 
-export function formatMinutes(minutes: number): string {
+export function formatMinutes(minutes: number, language: Language = "ru"): string {
   const total = Math.round(minutes);
   const hours = Math.floor(total / 60);
   const rest = total % 60;
-  return hours ? `${hours} ч ${rest} мин` : `${rest} мин`;
+  const number = new Intl.NumberFormat(language);
+  const hour = language === "en" ? "hr" : language === "uk" ? "год" : "ч";
+  const minute = language === "en" ? "min" : language === "uk" ? "хв" : "мин";
+  return hours ? `${number.format(hours)} ${hour} ${number.format(rest)} ${minute}` : `${number.format(rest)} ${minute}`;
+}
+
+export function formatLocalDate(date: LocalDate, language: Language): string {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Intl.DateTimeFormat(language, { timeZone: "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.UTC(year, month - 1, day)));
 }

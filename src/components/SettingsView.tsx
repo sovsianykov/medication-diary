@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { BackupValidationError, getPersistenceStatus, requestPersistentStorage } from "../lib/storage";
 import type { LocalMedicationRepository, PersistenceStatus, PreparedBackup } from "../lib/storage";
-import { copy } from "../lib/ui/copy";
+import { usePreferences } from "../lib/ui/PreferencesContext";
 
 interface SettingsViewProps {
   timeZone: string;
@@ -14,6 +14,7 @@ interface SettingsViewProps {
 }
 
 export function SettingsView({ timeZone, createBackup, prepareRestore, replaceFromBackup, onRestore }: SettingsViewProps) {
+  const { copy, language, theme, setTheme, setLanguage } = usePreferences();
   const [status, setStatus] = useState<PersistenceStatus | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -31,7 +32,7 @@ export function SettingsView({ timeZone, createBackup, prepareRestore, replaceFr
   useEffect(() => {
     let active = true;
     getPersistenceStatus().then((result) => { if (active) setStatus(result); })
-      .catch(() => { if (active) setError(copy.persistenceError); });
+      .catch(() => { if (active) setError("persistenceError"); });
     return () => { active = false; };
   }, [revision]);
 
@@ -41,7 +42,7 @@ export function SettingsView({ timeZone, createBackup, prepareRestore, replaceFr
     if (pending) return;
     setPending(true); setError("");
     try { setStatus(await requestPersistentStorage()); }
-    catch { setError(copy.persistenceError); }
+    catch { setError("persistenceError"); }
     finally { setPending(false); }
   }
 
@@ -61,9 +62,9 @@ export function SettingsView({ timeZone, createBackup, prepareRestore, replaceFr
       } finally {
         window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
       }
-      setBackupMessage(copy.backupCreated);
+      setBackupMessage("backupCreated");
     } catch {
-      setBackupMessage(copy.backupError);
+      setBackupMessage("backupError");
     } finally {
       setBackupPending(false);
     }
@@ -82,7 +83,7 @@ export function SettingsView({ timeZone, createBackup, prepareRestore, replaceFr
       contents = await file.text();
     } catch {
       if (selection === fileRevision.current) {
-        setRestoreError(copy.backupReadError);
+        setRestoreError("backupReadError");
         setRestorePending(false);
       }
       return;
@@ -92,7 +93,7 @@ export function SettingsView({ timeZone, createBackup, prepareRestore, replaceFr
       setPrepared(prepareRestore(contents));
     } catch (reason) {
       setRestoreError(reason instanceof BackupValidationError && reason.code === "unsupported_version"
-        ? copy.backupUnsupported : copy.backupInvalid);
+        ? "backupUnsupported" : "backupInvalid");
     } finally {
       setRestorePending(false);
     }
@@ -118,12 +119,12 @@ export function SettingsView({ timeZone, createBackup, prepareRestore, replaceFr
       const count = await replaceFromBackup(prepared);
       setPrepared(null);
       if (fileInput.current) fileInput.current.value = "";
-      setRestoreMessage(`${copy.backupRestored} ${copy.backupRecordCount}: ${count}.`);
+      setRestoreMessage(String(count));
       onRestore();
     } catch (reason) {
       setRestoreError(reason instanceof BackupValidationError
-        ? reason.code === "unsupported_version" ? copy.backupUnsupported : copy.backupInvalid
-        : copy.backupRestoreError);
+        ? reason.code === "unsupported_version" ? "backupUnsupported" : "backupInvalid"
+        : "backupRestoreError");
     } finally {
       restoreLock.current = false;
       setRestorePending(false);
@@ -133,6 +134,10 @@ export function SettingsView({ timeZone, createBackup, prepareRestore, replaceFr
   const message = status === "granted" ? copy.persistenceGranted : status === "not-granted"
     ? copy.persistenceNotGranted : status === "unsupported" ? copy.persistenceUnsupported : error ? copy.persistenceError : copy.loading;
   return <section aria-labelledby="settings-heading"><h1 id="settings-heading">{copy.settings}</h1>
+    <div className="panel settings-panel"><h2>{copy.theme}</h2><div className="theme-choices" role="group" aria-label={copy.theme}>
+      {(["light", "dark-purple"] as const).map((value) => <button key={value} type="button" className={`theme-choice ${theme === value ? "selected" : ""}`} aria-pressed={theme === value} onClick={() => setTheme(value)}><span className={`theme-preview ${value}`} aria-hidden="true"><i /><i /></span>{value === "light" ? copy.light : copy.darkPurple}</button>)}
+    </div></div>
+    <div className="panel settings-panel"><div className="field"><label htmlFor="language">{copy.language}</label><select id="language" value={language} onChange={(event) => setLanguage(event.target.value as "ru" | "en" | "uk")}><option value="ru">Русский</option><option value="en">English</option><option value="uk">Українська</option></select></div></div>
     <div className="panel settings-panel"><h2>{copy.timeZone}</h2><p>{timeZone}</p></div>
     <div className="panel settings-panel"><h2>{copy.persistence}</h2><p aria-live="polite">{message}</p>
       {error && <div className="notice error" role="alert"><button type="button" className="secondary" onClick={() => { setError(""); setStatus(null); setRevision((value) => value + 1); }}>{copy.retry}</button></div>}
@@ -143,17 +148,17 @@ export function SettingsView({ timeZone, createBackup, prepareRestore, replaceFr
       <p>{copy.backupDescription}</p>
       <p className="backup-warning">{copy.backupPrivacyWarning}</p>
       <button type="button" onClick={downloadBackup} disabled={backupPending}>{backupPending ? copy.backupCreating : copy.backupDownload}</button>
-      {backupMessage && <p className={backupMessage === copy.backupError ? "notice error" : "notice success"} role={backupMessage === copy.backupError ? "alert" : "status"}>{backupMessage}</p>}
+      {backupMessage && <p className={backupMessage === "backupError" ? "notice error" : "notice success"} role={backupMessage === "backupError" ? "alert" : "status"}>{copy[backupMessage as keyof typeof copy]}</p>}
     </div>
     <div className="panel settings-panel"><h2>{copy.restore}</h2>
       <p>{copy.restoreDescription}</p>
       <div className="field"><label htmlFor="backup-file">{copy.backupFile}</label>
         <input ref={fileInput} id="backup-file" type="file" accept=".json,application/json" onChange={selectFile} disabled={restorePending} /></div>
       {restorePending && <p role="status">{prepared ? copy.backupRestoring : copy.backupChecking}</p>}
-      {restoreError && <p className="notice error" role="alert">{restoreError}</p>}
-      {restoreMessage && <p className="notice success" role="status">{restoreMessage}</p>}
+      {restoreError && <p className="notice error" role="alert">{copy[restoreError as keyof typeof copy]}</p>}
+      {restoreMessage && <p className="notice success" role="status">{copy.backupRestored} {copy.backupRecordCount}: {new Intl.NumberFormat(language).format(Number(restoreMessage))}.</p>}
       {prepared && <div className="restore-preview" role="group" aria-label={copy.restorePreview}>
-        <p><strong>{copy.backupRecordCount}: {prepared.recordCount}</strong></p>
+        <p><strong>{copy.backupRecordCount}: {new Intl.NumberFormat(language).format(prepared.recordCount)}</strong></p>
         <p>{copy.restoreReplaceWarning}</p>
         <div className="button-row">
           <button type="button" className="danger" onClick={confirmRestore} disabled={restorePending}>{copy.restoreConfirm}</button>

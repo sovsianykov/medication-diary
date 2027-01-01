@@ -17,3 +17,31 @@ export interface DailyRecord {
   date: LocalDate;
   medications: MedicationRecord[];
 }
+
+export interface DailyWellbeingInput {
+  /** The selected calendar day stays fixed across time zones. */
+  date: LocalDate;
+  score: number;
+  note: string | null;
+}
+
+export interface DailyWellbeing extends DailyWellbeingInput {
+  createdAt: IsoTimestamp;
+  updatedAt: IsoTimestamp;
+}
+
+/** Historical assessments may have a fixed legacy date but no known time. */
+export interface WellbeingRecord {
+  id: string;
+  recordedAt: IsoTimestamp | null;
+  legacyDate: LocalDate | null;
+  score: number;
+  note: string | null;
+  createdAt: IsoTimestamp;
+  updatedAt: IsoTimestamp;
+}
+
+export interface WellbeingInput {
+  score: number;
+  note: string | null;
+}

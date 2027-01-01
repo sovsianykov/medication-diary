@@ -103,7 +103,21 @@ Phase 7B is complete. The registered `architect` and `task_planner` delivered re
 
 Phase 8, JSON backup and restore, is complete. The registered `architect` and `task_planner` delivered reviewed handoffs. The registered `storage_engineer` implemented a strict version 1 JSON format, whole-file validation, timestamped local export, and atomic Dexie replacement with rollback on failure. The registered `frontend_developer` added Settings download, local file import, record-count preview, explicit replacement confirmation, privacy warning, and result messages. All 17 synthetic domain, storage, backup, rollback, and UI utility tests passed. TypeScript, ESLint, a webpack static export build, and `git diff --check` passed. ESLint reported four warnings in an untouched hook file. Manual visual testing of these new controls remains pending.
 
-Next stage: Playwright automated end-to-end testing is deferred and requires separate user approval. Do not mark automated E2E testing complete. PDF export, service worker work, and commits also require separate approval. No backend or cloud storage is authorized.
+Daily Wellbeing Assessment implementation is complete. Today and History support optional assessments, including days without medication records. Save only on explicit action. Start with no score on unassessed dates. Accept integers 1–10 and optional text. Store blank notes as null. Do not add medical interpretation or recommendations.
+
+All 25 synthetic tests passed, including the v1 migration with fake-indexeddb. TypeScript, ESLint, webpack static export and `git diff --check` passed. Four existing lint warnings remain in an unrelated hook. Browser verification and user approval remain pending.
+
+Dexie v2 adds `dailyWellbeing` alongside the unchanged v1 medication store. Its primary key is the selected local Gregorian date (`YYYY-MM-DD`). Keep that key fixed across timezone changes. Transactional updates preserve `createdAt` and refresh `updatedAt` in UTC. Medication grouping still uses the viewing timezone.
+
+Home and multiple wellbeing assessments implementation is complete; browser verification and user approval remain pending. Home opens on every fresh launch with an unselected score, optional note, Save and Continue, Skip, and a theme-aware animated SVG with reduced-motion support. Today retains medication management. History displays assessments grouped by local date and supports editing and confirmed deletion. Navigation has Home, Today, History, and Settings. Russian, English, Ukrainian, Light, and Dark Purple preferences remain supported.
+
+Dexie v3 supersedes the v2 date-keyed wellbeing model above. Wellbeing records have unique IDs. New assessments have explicit-offset timestamps; migrated v2 assessments retain their fixed legacy date, score, note, and creation/update metadata, with an explicitly unknown assessment time. The old table remains in the schema and is cleared after an atomic copy. Medication records are preserved. The repository supports wellbeing CRUD, chronological range queries, and report data containing medication and wellbeing records. Synthetic migration tests cover v1 and v2 preservation and rollback on failure.
+
+JSON v1 covers medications only. Restoring it leaves assessments untouched. Future backup work requires approval. Version the format and include every wellbeing assessment, preserving IDs, timestamps, legacy dates with unknown assessment times, and metadata. Reject invalid records and duplicate IDs before writing, preview both counts, and restore both tables atomically after confirmation. Preserve compatibility with medication-only v1 files.
+
+Future client-side PDF export must include all wellbeing scores, notes, and assessment timestamps, including days without medications. Preserve legacy dates and explicitly identify unknown assessment times. Include medication intake and effect timestamps. Keep generation local.
+
+Playwright automated end-to-end testing is deferred and requires separate user approval. Do not mark automated E2E testing complete. PDF export, service worker work, and commits also require separate approval. No backend or cloud storage is authorized.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
