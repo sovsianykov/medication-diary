@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { validateMedicationRecord } from "../lib/domain";
 import type { MedicationRecord, ValidationIssue } from "../lib/domain";
 import { copy } from "../lib/ui/copy";
+import { DOSAGE_OPTIONS, MEDICATION_OPTIONS } from "../lib/ui/medication-options";
 import { editableWallTime, offsetChoices, timestampNowWithOffset } from "../lib/ui/time";
 
 type TimeKey = "takenAt" | "effectStartedAt" | "effectEndedAt";
@@ -48,7 +49,7 @@ export function MedicationForm({ record, timeZone, onSave, onCancel }: {
     event.preventDefault();
     if (submitting.current) return;
     const candidate: MedicationRecord = {
-      id: record?.id ?? crypto.randomUUID(), medicationName: name.trim(), dosage: dosage.trim(),
+      id: record?.id ?? crypto.randomUUID(), medicationName: name, dosage,
       takenAt: resolveTime("takenAt") ?? "", effectStartedAt: resolveTime("effectStartedAt"),
       effectEndedAt: resolveTime("effectEndedAt"),
     };
@@ -93,16 +94,29 @@ export function MedicationForm({ record, timeZone, onSave, onCancel }: {
     </div>;
   }
 
+  const legacyName = record?.medicationName && !MEDICATION_OPTIONS.some((option) => option === record.medicationName)
+    ? record.medicationName : null;
+  const legacyDosage = record?.dosage && !DOSAGE_OPTIONS.some((option) => option === record.dosage)
+    ? record.dosage : null;
+
   return <form className="record-form panel" onSubmit={submit} noValidate>
     <h2>{record ? copy.edit : copy.add}</h2>
     <div className="field"><label htmlFor="medicationName">{copy.medicationName}</label>
-      <input id="medicationName" value={name} onChange={(event) => { setName(event.target.value); setIssues((current) => current.filter((issue) => issue.field !== "medicationName")); }} required
-        aria-invalid={Boolean(textError("medicationName"))} aria-describedby={textError("medicationName") ? "name-error" : undefined} />
+      <select id="medicationName" value={name} onChange={(event) => { setName(event.target.value); setIssues((current) => current.filter((issue) => issue.field !== "medicationName")); }} required
+        aria-invalid={Boolean(textError("medicationName"))} aria-describedby={textError("medicationName") ? "name-error" : undefined}>
+        <option value="">{copy.selectMedication}</option>
+        {legacyName && <option value={legacyName}>{legacyName}</option>}
+        {MEDICATION_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+      </select>
       {textError("medicationName") && <p id="name-error" className="field-error" role="alert">{textError("medicationName")}</p>}
     </div>
     <div className="field"><label htmlFor="dosage">{copy.dosage}</label>
-      <input id="dosage" value={dosage} onChange={(event) => { setDosage(event.target.value); setIssues((current) => current.filter((issue) => issue.field !== "dosage")); }} required
-        aria-invalid={Boolean(textError("dosage"))} aria-describedby={textError("dosage") ? "dosage-error" : undefined} />
+      <select id="dosage" value={dosage} onChange={(event) => { setDosage(event.target.value); setIssues((current) => current.filter((issue) => issue.field !== "dosage")); }} required
+        aria-invalid={Boolean(textError("dosage"))} aria-describedby={textError("dosage") ? "dosage-error" : undefined}>
+        <option value="">{copy.selectDosage}</option>
+        {legacyDosage && <option value={legacyDosage}>{legacyDosage}</option>}
+        {DOSAGE_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+      </select>
       {textError("dosage") && <p id="dosage-error" className="field-error" role="alert">{textError("dosage")}</p>}
     </div>
     {timeField("takenAt", copy.takenAt)}

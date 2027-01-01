@@ -2,7 +2,7 @@ export const copy = {
   app: "Дневник приёма", today: "Сегодня", history: "История", settings: "Настройки",
   add: "Добавить запись", save: "Сохранить", cancel: "Отмена", edit: "Изменить",
   delete: "Удалить", confirmDelete: "Удалить запись?", confirmDeleteBody: "Это действие нельзя отменить.",
-  medicationName: "Название препарата", dosage: "Доза", takenAt: "Время приёма",
+  medicationName: "Название препарата", dosage: "Доза", selectMedication: "Выберите препарат", selectDosage: "Выберите дозу", takenAt: "Время приёма",
   effectStartedAt: "Начало действия", effectEndedAt: "Конец действия",
   markStartNow: "Отметить начало сейчас", markEndNow: "Отметить конец сейчас",
   clearTime: "Убрать отметку", onset: "Начало через", duration: "Длительность действия",
