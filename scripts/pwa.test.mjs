@@ -4,6 +4,25 @@ import { mkdtemp, mkdir, writeFile, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { generatePrecache, isApplicationAsset } from "./generate-precache.mjs";
+import { verifyReportAssets } from "./verify-pwa-export.mjs";
+
+test("report asset verification requires the local font and both PDF libraries in precached chunks", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "medication-pdf-assets-"));
+  try {
+    await mkdir(join(dir, "_next/static/chunks"), { recursive: true });
+    const chunk = "_next/static/chunks/report.js";
+    const font = Buffer.from("synthetic font bytes");
+    await writeFile(join(dir, chunk), `${font.toString("base64")} addFileToVFS lastAutoTable`);
+    await verifyReportAssets(dir, [chunk], font);
+    await assert.rejects(verifyReportAssets(dir, [], font), /local font.*jsPDF.*jspdf-autotable/);
+    await writeFile(join(dir, chunk), "addFileToVFS lastAutoTable");
+    await assert.rejects(verifyReportAssets(dir, [chunk], font), /local font/);
+    await writeFile(join(dir, chunk), `${font.toString("base64")} addFileToVFS`);
+    await assert.rejects(verifyReportAssets(dir, [chunk], font), /jspdf-autotable/);
+    await writeFile(join(dir, chunk), `${font.toString("base64")} lastAutoTable`);
+    await assert.rejects(verifyReportAssets(dir, [chunk], font), /jsPDF/);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
 
 test("precache uses only approved export assets and deterministic content versions", async () => {
   const dir = await mkdtemp(join(tmpdir(), "medication-pwa-"));
@@ -39,7 +58,9 @@ function fakeWorker({ version, basePath = "", contents, caches, failUrl, corrupt
   const handlers = {};
   const self = { location: new URL(`${root}/sw.js`), addEventListener: (type, handler) => { handlers[type] = handler; } };
   const source = workerSource.replace("/* PWA_CONFIG */", `const CONFIG = ${JSON.stringify(config)};`);
+  let offline = false;
   const fetch = async (url) => {
+    if (offline) throw new Error("network unavailable");
     const path = new URL(url).pathname.slice(basePath.length + 1);
     if (path === failUrl) return new Response("missing", { status: 404 });
     return new Response(path === corruptUrl ? "wrong" : contents[path]);
@@ -61,7 +82,7 @@ function fakeWorker({ version, basePath = "", contents, caches, failUrl, corrupt
     handlers.fetch({ request: { url, mode, method }, respondWith: (promise) => { response = promise; } });
     return response;
   }
-  return { install, status, request, config, handlers };
+  return { install, status, request, config, handlers, goOffline: () => { offline = true; } };
 }
 const workerSource = await readFile(new URL("./service-worker.template.js", import.meta.url), "utf8");
 function memoryCaches() {
@@ -102,6 +123,24 @@ test("worker verifies install, reports readiness and serves only its own applica
   assert.equal((await first.request("https://example.test/diary/_next/static/main.js")).type, "error");
   assert.equal(first.handlers.activate, undefined);
   assert.doesNotMatch(workerSource, /skipWaiting|clients\.claim|caches\.delete|indexedDB|localStorage|location\.reload/);
+});
+
+test("pre-cached report code and font remain available offline without caching reports", async () => {
+  const caches = memoryCaches();
+  const contents = {
+    "index.html": "synthetic shell",
+    "_next/static/chunks/report.js": "synthetic report code",
+    "_next/static/media/noto.ttf": "synthetic font",
+  };
+  const worker = fakeWorker({ version: "report", contents, caches });
+  await worker.install();
+  worker.goOffline();
+  for (const [path, body] of Object.entries(contents)) {
+    assert.equal(await (await worker.request(`https://example.test/${path}`)).text(), body);
+  }
+  assert.equal(await worker.request("https://example.test/report.pdf"), undefined);
+  assert.equal(await worker.request("blob:https://example.test/synthetic-report"), undefined);
+  assert.deepEqual([...caches.stores.get("pwa-report").keys()].sort(), worker.config.assets.map(({ url }) => `https://example.test${url}`).sort());
 });
 
 test("missing and modified assets reject installation without disturbing an active cache", async () => {

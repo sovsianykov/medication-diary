@@ -26,7 +26,7 @@ export function MedicationApp() {
 
 function MedicationSession() {
   const { copy } = usePreferences();
-  const [session, setSession] = useState<{ mode: DataMode; startSettings: boolean } | null>(null);
+  const [session, setSession] = useState<{ mode: DataMode; startSettings: boolean; generation: number } | null>(null);
   const [modeError, setModeError] = useState(false);
   const transition = useRef(0);
 
@@ -37,7 +37,7 @@ function MedicationSession() {
       if (mode === "demo") await initializeDemoData();
       if (request !== transition.current) return;
       try { localStorage.setItem(DATA_MODE_KEY, mode); } catch { /* Mode remains available in this session. */ }
-      setSession({ mode, startSettings });
+      setSession({ mode, startSettings, generation: request });
     } catch { if (request === transition.current) setModeError(true); }
   }, []);
 
@@ -54,10 +54,10 @@ function MedicationSession() {
   }, [switchMode]);
 
   if (!session) return <div className="app-shell"><main className="app-main"><p role={modeError ? "alert" : "status"}>{modeError ? copy.demoError : copy.loading}</p>{modeError && <button type="button" onClick={() => void switchMode("personal")}>{copy.demoDisable}</button>}</main></div>;
-  return <ModeApp key={session.mode} mode={session.mode} startSettings={session.startSettings} onSwitchMode={switchMode} />;
+  return <ModeApp key={session.mode} mode={session.mode} startSettings={session.startSettings} onSwitchMode={switchMode} isModeCurrent={() => transition.current === session.generation} />;
 }
 
-function ModeApp({ mode, startSettings, onSwitchMode }: { mode: DataMode; startSettings: boolean; onSwitchMode: (mode: DataMode) => void }) {
+function ModeApp({ mode, startSettings, onSwitchMode, isModeCurrent }: { mode: DataMode; startSettings: boolean; onSwitchMode: (mode: DataMode) => void; isModeCurrent: () => boolean }) {
   const { copy } = usePreferences();
   const { update } = usePwa();
   const [view, setView] = useState<View>(startSettings ? "settings" : "home");
@@ -196,7 +196,7 @@ function ModeApp({ mode, startSettings, onSwitchMode }: { mode: DataMode; startS
       {view === "today" && !loading && !error && !editing && <TodayView records={records} timeZone={timeZone} onAdd={() => setEditing("new")} onEdit={edit} onDelete={remove} />}
       {view === "history" && !loading && !error && !editing && <HistoryView key={historyDate} onStatistics={() => navigate("statistics")} assessments={assessments} onUpdateWellbeing={updateWellbeing} onDeleteWellbeing={deleteWellbeing} groups={groups} date={historyDate} timeZone={timeZone} onDateChange={(date) => { if (date !== historyDate) { setHistoryDate(date); setLoading(true); } }} onEdit={edit} onDelete={remove} />}
       {view === "statistics" && <StatisticsView today={today} timeZone={timeZone} onBack={() => navigate("history")}
-        readStatistics={readStatistics} readNames={readNames} />}
+        readStatistics={readStatistics} readNames={readNames} mode={mode} isModeCurrent={isModeCurrent} />}
       {view === "settings" && timeZone && ready && <SettingsView mode={mode} onSwitchMode={onSwitchMode} onDemoGenerated={() => { setGroups([]); setAssessments([]); setRevision((value) => value + 1); navigate("statistics"); }} timeZone={timeZone} createBackup={createBackup} prepareRestore={prepareRestore} replaceFromBackup={replaceFromBackup} onRestore={() => { setGroups([]); setRevision((value) => value + 1); }} />}
       {editing && <MedicationForm key={editing === "new" ? "new" : editing.id} record={editing === "new" ? undefined : editing} timeZone={timeZone} onSave={save} onCancel={() => setEditing(null)} />}
     </main>
